@@ -13,12 +13,6 @@
   "report-type": "summary",
   "show-not-found": true,
   "allowlist": [
-    // braces <= 3.0.3 — stack-exhaustion DoS through deeply nested glob patterns.
-    // No patched release exists (3.0.3 is latest, advisory 2026-09-18). Reached only
-    // through build-time globbing (micromatch → fast-glob → globby → nitropack);
-    // nothing user-controlled is globbed by the running server.
-    // Re-check: remove once `npm view braces version` is above 3.0.3.
-    "GHSA-vfj7-8cjw-p6xm",
 
     // node-forge <= 1.4.0 — RSA PKCS#1 v1.5 signature verification accepts extra
     // nested DigestAlgorithm elements. No patched release (1.4.0 is latest). Reached
