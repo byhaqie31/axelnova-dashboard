@@ -39,7 +39,7 @@ export const adminNav: NavGroup[] = [
     ],
   },
   {
-    label: 'Sales pipeline',
+    label: 'Sales',
     items: [
       { to: '/admin/inquiries', label: 'Inquiries', icon: 'i-lucide-inbox', matchPrefix: '/admin/inquiries' },
       { to: '/admin/quotations', label: 'Quotations', icon: 'i-lucide-file-text', matchPrefix: '/admin/quotations' },

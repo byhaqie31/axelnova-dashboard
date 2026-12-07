@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// One inquiry's detail screen — shared by Sales pipeline › Inquiries
+// One inquiry's detail screen — shared by Sales › Inquiries
 // (/admin/inquiries/[id], quote + contact) and Partners › Collaborations
 // (/admin/collaborations/enquiries/[id], origin partner / collaboration).
 // Same table, split by origin; opened under the wrong section it redirects

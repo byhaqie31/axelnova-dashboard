@@ -109,7 +109,7 @@ pipeline: [DOCUMENT-GENERATION.md](../global/DOCUMENT-GENERATION.md).
 ### Referrals / Inquiries pages
 
 **Inquiries vs Collaborations.** One `inquiries` table, two admin homes split by
-`origin`: Sales pipeline › Inquiries lists quote + contact leads (the API's default
+`origin`: Sales › Inquiries lists quote + contact leads (the API's default
 with no `origin`); Partners › Collaborations lists the /collaborations leads
 (`partner`, `collaboration`). The detail screen is one component,
 `components/admin/InquiryDetail.vue` (`<AdminInquiryDetail :inquiry-id section="sales|collaborations">`),
