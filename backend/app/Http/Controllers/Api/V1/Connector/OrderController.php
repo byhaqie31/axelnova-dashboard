@@ -55,13 +55,16 @@ class OrderController extends Controller
 
         // What is invoiced and still owed on live project invoices (Care Plan
         // months bill a separate subscription and sit outside the agreed total).
+        // The deferred balance is its own line, invoiced or not — never open.
         $open = $order->invoices
             ->where('status', 'issued')
             ->where('type', '!=', 'care_plan')
+            ->reject(fn (Invoice $i) => (bool) $i->deferred)
             ->sum(fn (Invoice $i) => max(0, (float) $i->amount_total - (float) $i->amount_paid));
         $open = round($open, 2);
-        $toBill = round(max(0, $total - $paid - $open), 2);
-        $overBilled = round(max(0, $paid + $open - $total), 2);
+        $deferred = $order->deferredBalanceMyr();
+        $toBill = round(max(0, $total - $paid - $open - $deferred), 2);
+        $overBilled = round(max(0, $paid + $open + $deferred - $total), 2);
 
         $quotation = $order->quotation;
         $revisionNumber = $order->currentRevision?->number ?? 1;
@@ -80,12 +83,15 @@ class OrderController extends Controller
                 'email' => $order->client?->email,
                 'company' => $order->client?->company,
             ],
-            // agreed_total = paid_to_date + open_invoiced + still_to_bill when it
-            // tallies; over_billed > 0 means live invoices ask for more than is left.
+            // agreed_total = paid_to_date + open_invoiced + deferred_balance +
+            // still_to_bill when it tallies; over_billed > 0 means live invoices
+            // ask for more than is left.
             'tally' => [
                 'agreed_total_myr' => $total,
                 'paid_to_date_myr' => $paid,
                 'open_invoiced_myr' => $open,
+                // The deferred phase's unpaid amount, invoiced or not (0 without one).
+                'deferred_balance_myr' => $deferred,
                 'still_to_bill_myr' => $toBill,
                 'over_billed_myr' => $overBilled,
                 'overpaid_myr' => (float) ($order->revision_flags['overpaid_myr'] ?? max(0, round($paid - $total, 2))),
@@ -111,9 +117,11 @@ class OrderController extends Controller
                 'revision_number' => $i->revision?->number,
                 'amount_myr' => (float) $i->amount_total,
                 'paid_myr' => (float) ($i->amount_paid ?? 0),
+                'payment_state' => $i->paymentState(),
+                'deferred' => (bool) $i->deferred,
                 'issued_at' => $i->issued_at?->toDateString(),
                 'due_at' => $i->due_at?->toDateString(),
-                'is_overdue' => $i->status === 'issued' && $i->due_at !== null && $i->due_at->lt(today()),
+                'is_overdue' => $i->isOverdue(),
             ])->all(),
             'payments' => $order->payments->sortBy('paid_at')->values()->map(fn (Payment $p) => [
                 'number' => $p->payment_number,

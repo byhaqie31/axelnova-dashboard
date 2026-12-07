@@ -34,6 +34,51 @@ export function invoiceTypeLabel(type: string, instalmentNo?: number | null, car
 export interface PlanInvoiceRef { id: number; number: string; status: 'issued' | 'paid' | 'void' }
 
 /**
+ * How much of an invoice is paid — derived for display on every invoice
+ * (InvoiceResource `payment_state`); the stored status stays issued / paid / void.
+ */
+export type InvoicePaymentState = 'unpaid' | 'partially_paid' | 'paid' | 'void'
+
+/** The status-pill key for an invoice: its stored status, or `partially_paid` when issued with money recorded. */
+export function invoicePillStatus(inv: { status: string; payment_state?: InvoicePaymentState | null; amount_paid?: number | string | null }): string {
+  if (inv.payment_state) return inv.payment_state === 'unpaid' ? 'issued' : inv.payment_state
+  return inv.status === 'issued' && Number(inv.amount_paid ?? 0) > 0 ? 'partially_paid' : inv.status
+}
+
+/**
+ * The DEFERRED phase of a phased lump sum (Order::planView → DeferredBalance):
+ * a balance the client pays off in any amounts, whenever they can. Its
+ * invoice has no due date and is never overdue; a payment above `remaining_myr`
+ * is refused. Nothing here is computed from profit — it only holds the balance.
+ */
+export interface DeferredBalanceView {
+  n: number
+  /** "Phase 5 of 5 · Baki tertunda, …" */
+  label: string
+  /** the phase label exactly as authored */
+  name: string
+  total_myr: number
+  /** covered by payments made before a revision (netting) */
+  carried_myr: number
+  paid_myr: number
+  remaining_myr: number
+  settled: boolean
+  /** the invoice that takes the next payment (else the last one billed); null before the first payment */
+  invoice: (PlanInvoiceRef & { amount_total: number; amount_paid: number; payment_state: InvoicePaymentState }) | null
+  payments: {
+    id: number
+    payment_number: string
+    type: 'payment' | 'refund'
+    status: string
+    method: string
+    amount_myr: number
+    reference: string | null
+    paid_at: string | null
+    invoice_number: string | null
+  }[]
+}
+
+/**
  * After a revision: how one schedule item was netted against what the client
  * had already paid (Order::planView → ScheduleNetting) — settled by prior
  * payment, topped up by the adjustment invoice, or due as normal.
@@ -70,7 +115,9 @@ export interface OrderPlanView {
   next_instalment_no: number | null
   next_phase_no: number | null
   schedule: { n: number; label: string; date: string; amount: number; invoice: PlanInvoiceRef | null; netting: NettedState | null }[]
-  phases: { n: number; label: string; name: string; pct: number; pct_label: string; amount: number; invoice: PlanInvoiceRef | null; netting: NettedState | null }[]
+  phases: { n: number; label: string; name: string; pct: number; pct_label: string; amount: number; deferred: boolean; invoice: PlanInvoiceRef | null; netting: NettedState | null }[]
+  /** The deferred balance card — null without a deferred phase. */
+  deferred: DeferredBalanceView | null
   netting: {
     from_revision: number | null
     revision: number | null
@@ -97,8 +144,12 @@ export const PARTNER_DEFAULT_MONTHS = 24
 export const MIN_PHASES = 2
 export const MAX_PHASES = 10
 
-/** One phase of a lump sum: the founder's label (content, printed as typed) + its share. */
-export interface PaymentPhase { label: string; pct: number }
+/**
+ * One phase of a lump sum: the founder's label (content, printed as typed) + its
+ * share. The LAST phase may be `deferred` — a balance paid off in any amounts,
+ * whenever the client can (one per plan; never phase 1 of a split).
+ */
+export interface PaymentPhase { label: string; pct: number; deferred?: boolean }
 
 /** Quick starts for the phase editor — any split that adds up to 100% works. */
 export const PHASE_PRESETS: { label: string; phases: PaymentPhase[] }[] = [
@@ -142,6 +193,7 @@ export function defaultPlanInputs(): PaymentPlanInputs {
 /**
  * A usable phase list or [] — mirrors PaymentPlan::normalisePhases: 2…10 rows,
  * each pct > 0, summing to 100 (±0.01); a blank label becomes "Phase n".
+ * `deferred` survives on the LAST phase only.
  */
 export function normalisePhases(raw: unknown): PaymentPhase[] {
   if (!Array.isArray(raw) || raw.length < MIN_PHASES || raw.length > MAX_PHASES) return []
@@ -150,9 +202,16 @@ export function normalisePhases(raw: unknown): PaymentPhase[] {
     const pct = Math.round((Number((row as PaymentPhase)?.pct) || 0) * 100) / 100
     if (pct <= 0) return []
     const label = String((row as PaymentPhase)?.label ?? '').trim()
-    phases.push({ label: label || `Phase ${i + 1}`, pct })
+    const phase: PaymentPhase = { label: label || `Phase ${i + 1}`, pct }
+    if (i === raw.length - 1 && (row as PaymentPhase)?.deferred === true) phase.deferred = true
+    phases.push(phase)
   }
   return Math.abs(phasesTotalPct(phases) - 100) < 0.01 ? phases : []
+}
+
+/** The deferred phase's number (1-based, always the last), or null — PaymentPlan::deferredPhaseNo. */
+export function deferredPhaseNo(phases: PaymentPhase[]): number | null {
+  return phases.length >= MIN_PHASES && phases[phases.length - 1]?.deferred ? phases.length : null
 }
 
 export function phasesTotalPct(phases: PaymentPhase[]): number {
@@ -224,7 +283,13 @@ export function toDocumentKeys(p: PaymentPlanInputs): Record<string, unknown> {
     // Sent as typed — an unbalanced split comes back as the API's 422
     // ("must add up to 100%") instead of silently saving a plain lump sum.
     out.payment_plan = 'lump_sum'
-    out.phases = p.phases.map(ph => ({ label: String(ph.label ?? '').trim(), pct: Number(ph.pct) || 0 }))
+    // `deferred` is written only where it is true — and only the last phase can be.
+    const last = p.phases.length - 1
+    out.phases = p.phases.map((ph, i) => ({
+      label: String(ph.label ?? '').trim(),
+      pct: Number(ph.pct) || 0,
+      ...(i === last && ph.deferred ? { deferred: true } : {}),
+    }))
   }
   if (p.care_plan_monthly_myr != null && Number(p.care_plan_monthly_myr) > 0) {
     out.care_plan_monthly_myr = Number(p.care_plan_monthly_myr)

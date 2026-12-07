@@ -93,6 +93,8 @@ class DraftQuotationRequest extends FormRequest
             'detailed.phases' => ['nullable', 'array', 'min:'.PaymentPlan::MIN_PHASES, 'max:'.PaymentPlan::MAX_PHASES],
             'detailed.phases.*.label' => ['nullable', 'string', 'max:80'],
             'detailed.phases.*.pct' => ['required_with:detailed.phases', 'numeric', 'gt:0', 'max:100'],
+            // The LAST phase may be a deferred balance (paid off in any amounts).
+            'detailed.phases.*.deferred' => ['nullable', 'boolean'],
             'detailed.care_plan_monthly_myr' => ['nullable', 'numeric', 'min:0'],
             'detailed.sections' => ['required_with:detailed', 'array', 'min:1'],
             'detailed.sections.*.title' => ['required', 'string', 'max:200'],
@@ -154,10 +156,13 @@ class DraftQuotationRequest extends FormRequest
                     );
                 }
 
-                // Phases split a LUMP SUM, and must cover all of it.
+                // Phases split a LUMP SUM, and must cover all of it. A deferred
+                // phase: lump sum only, at most one, and only the last phase.
                 $phases = $this->input('detailed.phases');
                 if (is_array($phases) && $phases !== []) {
-                    if (in_array($this->input('detailed.payment_plan'), [PaymentPlan::INSTALMENT, PaymentPlan::PARTNER], true)) {
+                    if ($deferred = PaymentPlan::deferredPhaseError($phases, $this->input('detailed.payment_plan'), 'detailed.phases')) {
+                        $validator->errors()->add('detailed.phases', $deferred);
+                    } elseif (in_array($this->input('detailed.payment_plan'), [PaymentPlan::INSTALMENT, PaymentPlan::PARTNER], true)) {
                         $validator->errors()->add('detailed.phases', 'detailed.phases split a lump_sum — an instalment or partner plan has its own monthly schedule. Drop phases or use payment_plan "lump_sum".');
                     } elseif (abs(array_sum(array_map(fn ($p) => (float) ($p['pct'] ?? 0), $phases)) - 100) >= 0.01) {
                         $validator->errors()->add('detailed.phases', 'detailed.phases must add up to 100% (e.g. 40 / 40 / 20). Phase 1 is billed on acceptance; the last phase absorbs the rounding.');

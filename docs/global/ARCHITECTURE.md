@@ -53,7 +53,7 @@ axelnova-dashboard/
 | `quotation_revisions` | Numbered revisions (R1, R2 …) of a quotation family — status (`draft/sent/accepted/superseded/rejected/expired/discarded`), `change_reason`, `replaces_revision_id`, own `public_token`, the content snapshot (`document`, `form_payload`, `estimate_*`, `locale`, `addons` JSON) and lifecycle dates. `quotations.current_revision_id` points at the current one; the `quotations` row mirrors its content |
 | `order_care_plans` | Care Plan coverage periods per order (`included` / `separate`, monthly RM, `starts_on` / `ends_on`, `ended_at`) — closed and reopened on supersede so no month is billed twice or skipped |
 
-`orders` gained `current_revision_id`, `revised_at`, `schedule_netting`, `revision_flags`; `invoices` gained `revision_id`, `void_reason`, `care_period` and the `adjustment` / `phase` / `care_plan` types.
+`orders` gained `current_revision_id`, `revised_at`, `schedule_netting`, `revision_flags`; `invoices` gained `revision_id`, `void_reason`, `care_period` and the `adjustment` / `phase` / `care_plan` types. `invoices.deferred` (bool, default false) marks the deferred balance phase's invoice — no due date, never overdue ([PAYMENTS-LEDGER.md § Deferred balance](./PAYMENTS-LEDGER.md#deferred-balance)).
 
 ### Analytics (Phase B — see [ANALYTICS.md](./ANALYTICS.md))
 

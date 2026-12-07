@@ -18,6 +18,8 @@ interface Invoice {
   status: 'issued' | 'paid' | 'void'
   inputs: Record<string, unknown> | null
   amounts_locked: boolean
+  /** Bills the deferred balance phase — no due date. */
+  deferred?: boolean
 }
 
 interface Order {
@@ -114,6 +116,7 @@ function apiError(e: any, fallback: string): string {
         mode="edit"
         :initial="invoice.inputs"
         :amounts-locked="invoice.amounts_locked"
+        :deferred="!!invoice.deferred"
         :submitting="saving"
         submit-label="Save changes"
         submitting-label="Saving…"

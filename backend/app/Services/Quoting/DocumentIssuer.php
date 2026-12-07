@@ -92,6 +92,11 @@ class DocumentIssuer
 
             $status = $input['status'] ?? 'issued';
 
+            // The deferred balance phase (or a revision's adjustment inside it —
+            // `deferred` is set by internal callers only, never by a request):
+            // no due date, never overdue, paid off in any amounts.
+            $deferred = ! empty($input['deferred']) || self::billsDeferredPhase($order, $input);
+
             $invoice = Invoice::create([
                 'order_id' => $order->id,
                 // The revision whose terms this bills — a supersede voids the
@@ -101,6 +106,7 @@ class DocumentIssuer
                 'public_token' => Str::random(48),
                 'type' => $input['invoiceType'] ?? 'deposit',
                 'instalment_no' => $input['instalmentNo'] ?? null,
+                'deferred' => $deferred,
                 'care_period' => self::carePeriodDate($input),
                 'payload' => $payload,
                 'inputs' => self::cleanInputs($input),
@@ -110,8 +116,9 @@ class DocumentIssuer
                 'payment_method' => $input['paymentMethod'] ?? null,
                 'status' => $status,
                 'issued_at' => now(),
-                // An instalment is due on its scheduled date; anything else 14 days out.
-                'due_at' => $input['dueAt'] ?? self::scheduledDue($order, $input) ?? now()->addDays(14)->toDateString(),
+                // An instalment is due on its scheduled date; anything else 14 days
+                // out — except the deferred balance, which is never due.
+                'due_at' => $deferred ? null : ($input['dueAt'] ?? self::scheduledDue($order, $input) ?? now()->addDays(14)->toDateString()),
                 'paid_at' => $status === 'paid' ? now() : null,
             ]);
 
@@ -144,14 +151,23 @@ class DocumentIssuer
                 'issued' => $invoice->payload['issued'] ?? $invoice->issued_at?->format('d F Y'),
             ]));
 
+            // Still (or now) the deferred balance? An adjustment keeps the flag it
+            // was issued with; a phase invoice follows the phase it bills.
+            $type = $inputs['invoiceType'] ?? $invoice->type;
+            $deferred = $type === 'adjustment'
+                ? (bool) $invoice->deferred
+                : self::billsDeferredPhase($invoice->order, array_replace($inputs, ['invoiceType' => $type]));
+
             $invoice->update([
                 'payload' => $payload,
                 'inputs' => self::cleanInputs($inputs),
                 'amount_total' => self::payloadTotal($payload),
-                'type' => $inputs['invoiceType'] ?? $invoice->type,
+                'type' => $type,
                 'instalment_no' => $inputs['instalmentNo'] ?? null,
+                'deferred' => $deferred,
                 'care_period' => self::carePeriodDate($inputs),
-                'due_at' => $inputs['dueAt'] ?? $invoice->due_at,
+                // The deferred balance has no due date; anything else keeps its own.
+                'due_at' => $deferred ? null : ($inputs['dueAt'] ?? $invoice->due_at),
             ]);
 
             return $invoice->refresh();
@@ -278,6 +294,15 @@ class DocumentIssuer
         return ($input['invoiceType'] ?? null) === 'care_plan' && ! empty($input['carePeriod'])
             ? "{$input['carePeriod']}-01"
             : null;
+    }
+
+    /** True when the invoice bills the order's DEFERRED phase (the last phase, marked deferred). */
+    private static function billsDeferredPhase(Order $order, array $input): bool
+    {
+        return ($input['invoiceType'] ?? null) === 'phase'
+            && ! empty($input['instalmentNo'])
+            && $order->isPhased()
+            && $order->paymentPlan()->isDeferredPhase((int) $input['instalmentNo']);
     }
 
     /** The scheduled due date of the instalment an invoice bills, if any. */

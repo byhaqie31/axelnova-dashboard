@@ -75,6 +75,8 @@ All colors are semantic CSS variables defined in `:root` (light) and `.dark` (da
 
 `sent` and `failed` reuse their existing keys.
 
+**Invoice payment state** — `partially_paid` (label *Partially paid*) aliases `expired` (amber): an issued invoice with money recorded on it. Display-only (InvoiceResource `payment_state`); the stored status stays `issued`. No new colour. The deferred balance's *Deferred* chip (`AdminDeferredTag`) is deliberately neutral (`--color-bg-secondary` / `--color-text-secondary`) — it is a schedule fact, not a state.
+
 ### Chart series
 
 For two-series charts (currently `/admin/revenue`). **Never reuse the status colors

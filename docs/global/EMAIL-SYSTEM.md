@@ -61,6 +61,8 @@ The single list lives in [`EmailCatalog`](../../backend/app/Support/Mail/EmailCa
 | 31 | `quotation.expired_alert` | `emails.admin.quote-expired` | admin | Quote expired without a reply (scheduled) | Quotation | Phase 5 |
 | 32 | `admin.account_recovery` | `emails.admin.account-recovery` | admin | "Forgot password?" on `/admin/login` — reset link (60 min) | User | Live |
 
+> **Deferred balance invoices are never chased.** The deferred balance phase's invoice has no due date and is never overdue ([PAYMENTS-LEDGER.md § Deferred balance](./PAYMENTS-LEDGER.md#deferred-balance)). When the Phase 5 due-soon / overdue sweeps are built, select from `Invoice::chaseable()` (issued, dated, not deferred) — never a bare `status = issued`. `InvoiceMail` already drops the "Due" line when `due_at` is null.
+
 Tooling mails outside the catalog: `PreviewMail` (`mail:preview`) and `TestMail` (`mail:test`) — the log files them under their class name.
 
 ## Templates

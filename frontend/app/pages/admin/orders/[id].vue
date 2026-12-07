@@ -1,9 +1,9 @@
 <script setup lang="ts">
 import { formatMyr } from '~/utils/money'
-import type { InvoiceType, OrderPlanView } from '~/composables/paymentPlan'
+import type { InvoicePaymentState, InvoiceType, OrderPlanView } from '~/composables/paymentPlan'
 import type { CarePlanPeriod } from '~/components/admin/OrderPlanCard.vue'
 import type { OrderRevision } from '~/components/admin/OrderRevisionTimeline.vue'
-import { fmtRm, fmtYm, fmtYmd, invoiceTypeLabel } from '~/composables/paymentPlan'
+import { fmtRm, fmtYm, fmtYmd, invoicePillStatus, invoiceTypeLabel } from '~/composables/paymentPlan'
 
 definePageMeta({ layout: 'admin', middleware: 'admin-auth' })
 
@@ -71,9 +71,13 @@ interface OrderInvoice {
   id: number
   type: InvoiceType
   instalment_no: number | null
+  /** Bills the deferred balance phase — no due date, never overdue. */
+  deferred?: boolean
   care_period: string | null
   number: string
   status: 'issued' | 'paid' | 'void'
+  payment_state?: InvoicePaymentState
+  due_at?: string | null
   void_reason: string | null
   amount_total: string
   amount_paid: string | null
@@ -99,6 +103,7 @@ interface OrderReceipt {
 
 interface OrderPayment {
   id: number
+  invoice_id?: number | null
   payment_number: string
   type: 'payment' | 'refund'
   method: string
@@ -512,6 +517,13 @@ v-for="p in order.payments" :key="p.id" :to="`/admin/payments/${p.id}`"
           </div>
         </div>
 
+        <!-- Deferred balance — the last phase of a phased lump sum, paid off in any amounts:
+             total / paid / remaining, its payments, and "Settle balance". -->
+        <AdminOrderDeferredBalanceCard
+          v-if="order.payment_plan?.deferred"
+          :order-id="order.id"
+          :balance="order.payment_plan.deferred" />
+
         <!-- Payment plan — the agreed schedule (instalments / phases), each payment with its
              invoice and, after a revise, how it was netted; then Care Plan coverage. -->
         <AdminOrderPlanCard :order-id="order.id" :plan="order.payment_plan ?? null" :care-plans="order.care_plans" />
@@ -533,7 +545,8 @@ v-for="d in order.invoices" :key="d.id" :to="`/admin/invoices/${d.id}`"
                   <span
 class="text-[10px] font-semibold uppercase tracking-wider px-1.5 py-0.5 rounded"
                     :style="{ background: 'var(--color-accent-soft)', color: 'var(--color-accent)' }">{{ invoiceTypeLabel(d.type, d.instalment_no, d.care_period) }}</span>
-                  <AdminStatusPill :status="d.status" />
+                  <AdminDeferredTag v-if="d.deferred" />
+                  <AdminStatusPill :status="invoicePillStatus(d)" />
                 </div>
                 <p class="text-[11px] mt-1" style="color: var(--color-text-tertiary);">
                   {{ formatMyr(d.amount_total) }}<span v-if="d.amount_paid"> · paid {{ formatMyr(d.amount_paid) }}</span> · {{ fmtDate(d.issued_at) }}

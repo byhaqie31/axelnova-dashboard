@@ -38,6 +38,8 @@ const props = withDefaults(defineProps<{
   initial?: Record<string, unknown> | null
   /** Payments recorded — amount-bearing fields are locked server-side. */
   amountsLocked?: boolean
+  /** Edit mode: the invoice bills the deferred balance (no due date, any amount up to what is left). */
+  deferred?: boolean
   submitting?: boolean
   submitLabel?: string
   submittingLabel?: string
@@ -45,6 +47,7 @@ const props = withDefaults(defineProps<{
   mode: 'create',
   initial: null,
   amountsLocked: false,
+  deferred: false,
   submitting: false,
   submitLabel: 'Issue invoice',
   submittingLabel: 'Issuing…',
@@ -129,6 +132,12 @@ const instalmentRow = computed(() =>
   plan.value?.schedule.find(r => r.n === form.instalmentNo) ?? null)
 const phaseRow = computed(() =>
   form.type === 'phase' ? plan.value?.phases.find(p => p.n === form.instalmentNo) ?? null : null)
+// The deferred balance phase, while it still has no invoice. It is never the
+// "next" phase (it is paid off whenever the client can, and its first payment
+// issues the invoice), but it can still be invoiced here by hand.
+const deferredOpen = computed(() => plan.value?.phases.find(p => p.deferred && !p.invoice && !nettedAway(p.netting)) ?? null)
+// This invoice bills the deferred balance: no due date (the server never sets one).
+const billsDeferred = computed(() => props.deferred || (form.type === 'phase' && !!phaseRow.value?.deferred))
 
 // The separate Care Plan subscription that care_plan invoices bill (open-ended or dated).
 const carePeriod = computed(() => (props.order.care_plans ?? []).filter(p => p.kind === 'separate').at(-1) ?? null)
@@ -175,7 +184,7 @@ if (props.mode === 'create' && !form.amount) form.amount = defaultAmount(form.ty
 syncInstalmentDue()
 watch(() => form.type, (t) => {
   if (t === 'instalment' && !form.instalmentNo) form.instalmentNo = plan.value?.next_instalment_no ?? 0
-  if (t === 'phase') form.instalmentNo = plan.value?.next_phase_no ?? 0
+  if (t === 'phase') form.instalmentNo = plan.value?.next_phase_no ?? deferredOpen.value?.n ?? 0
   if (t === 'care_plan' && !form.carePeriod) form.carePeriod = nextCareMonth.value
   if (props.mode === 'create') {
     form.amount = defaultAmount(t)
@@ -216,7 +225,7 @@ const typeItems = computed(() => {
     })
   }
   if (phased.value) {
-    items.push({ label: 'Phase', value: 'phase', disabled: plan.value!.next_phase_no === null && form.type !== 'phase' })
+    items.push({ label: 'Phase', value: 'phase', disabled: plan.value!.next_phase_no === null && !deferredOpen.value && form.type !== 'phase' })
   }
   if (carePeriod.value || form.type === 'care_plan') {
     items.push({ label: 'Care Plan (month)', value: 'care_plan' })
@@ -299,7 +308,7 @@ function fullBody(): Record<string, unknown> {
     body.promoCode = null
   }
   if (form.notes || props.mode === 'edit') body.notes = form.notes || null
-  if (form.dueAt) body.dueAt = form.dueAt
+  if (form.dueAt && !billsDeferred.value) body.dueAt = form.dueAt
   return { ...body, ...displayBody() }
 }
 
@@ -323,7 +332,7 @@ function submitBody(): Record<string, unknown> {
   if (!props.amountsLocked) return fullBody()
   // Locked: the server rejects amount-bearing fields — send only what may change.
   const body: Record<string, unknown> = { notes: form.notes || null }
-  if (form.dueAt) body.dueAt = form.dueAt
+  if (form.dueAt && !billsDeferred.value) body.dueAt = form.dueAt
   return { ...body, ...displayBody() }
 }
 
@@ -436,6 +445,7 @@ function submit() {
           </p>
           <p class="tabular-nums" style="color: var(--color-text-tertiary);">
             <template v-if="plan.next_phase_no">Next: {{ plan.phases[plan.next_phase_no - 1]?.label }}</template>
+            <template v-else-if="deferredOpen">Every fixed phase is billed. The deferred balance is invoiced with its first payment — or pick it here.</template>
             <template v-else>Every phase is billed or settled.</template>
             <template v-if="plan.netting"> · netted on R{{ plan.netting.revision }} against RM {{ fmtRm(plan.netting.paid_myr) }} already paid</template>
           </p>
@@ -531,7 +541,14 @@ function submit() {
           <span class="text-[11px] font-medium uppercase tracking-wider" style="color: var(--color-text-tertiary);">Note (optional)</span>
           <input v-model="form.notes" type="text" placeholder="Shown on the invoice" class="contact-input mt-1 w-full">
         </label>
-        <label class="block">
+        <div v-if="billsDeferred" class="block">
+          <span class="text-[11px] font-medium uppercase tracking-wider" style="color: var(--color-text-tertiary);">Due date</span>
+          <p class="mt-1 flex items-start gap-1.5 text-[12px]" style="color: var(--color-text-secondary);">
+            <UIcon name="i-lucide-hourglass" class="size-3.5 shrink-0 mt-0.5" style="color: var(--color-accent);" />
+            No due date — a deferred balance is paid off in any amounts, whenever the client can. It is never overdue.
+          </p>
+        </div>
+        <label v-else class="block">
           <span class="text-[11px] font-medium uppercase tracking-wider" style="color: var(--color-text-tertiary);">Due date (optional)</span>
           <input v-model="form.dueAt" type="date" class="contact-input mt-1 w-full">
         </label>

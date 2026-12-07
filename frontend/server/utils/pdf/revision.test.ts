@@ -153,3 +153,51 @@ describe('phased lump sum (Payment by Phase)', () => {
       .toContain('2 phases')
   })
 })
+
+/** YooLead.my (AXN-2026-019): RM 10,000 on 5/5/5/5/80, the last phase a deferred balance. */
+const deferred: PaymentPlanBlock = {
+  ...phased,
+  deposit: 500,
+  depositPctLabel: '5%',
+  balance: 9500,
+  total: 10000,
+  carePlanMonthly: null,
+  phases: [
+    { n: 1, label: 'Semasa tandatangan', pct: 5, amount: 500 },
+    { n: 2, label: 'M2', pct: 5, amount: 500 },
+    { n: 3, label: 'M4', pct: 5, amount: 500 },
+    { n: 4, label: 'Go-live', pct: 5, amount: 500 },
+    { n: 5, label: 'Baki tertunda, dibayar daripada 30% keuntungan bersih', pct: 80, amount: 8000, deferred: true },
+  ],
+}
+
+describe('deferred balance phase', () => {
+  for (const locale of LOCALES) {
+    it(`snapshot · ${locale}`, () => {
+      expect(paymentPlanHTML(deferred, 'RM', locale)).toMatchSnapshot()
+    })
+  }
+
+  it('tags only the deferred phase, in the document locale, with its label as written', () => {
+    const en = paymentPlanHTML(deferred, 'RM', 'en')
+    expect(en.match(/class="row-tag"/g)).toHaveLength(1)
+    expect(en).toContain('Phase 5 <span class="row-tag">Deferred</span>')
+    expect(en).toContain('Baki tertunda, dibayar daripada 30% keuntungan bersih · 80%')
+    expect(en).toContain('RM 8,000.00')
+    expect(en).toContain('5 phases · total RM 10,000.00')
+
+    const bm = paymentPlanHTML(deferred, 'RM', 'bm')
+    expect(bm).toContain('Peringkat 5 <span class="row-tag">Tertunda</span>')
+    expect(bm).not.toContain('Deferred')
+  })
+
+  it('prints no due date — the phases table has no date column', () => {
+    const en = paymentPlanHTML(deferred, 'RM', 'en')
+    expect(en).toContain('<th>Phase</th><th>Share</th><th class="r">Amount</th>')
+    expect(en).not.toMatch(/\b(Due|due)\b/)
+  })
+
+  it('leaves a plan without a deferred phase untouched', () => {
+    expect(paymentPlanHTML(phased, 'RM', 'en')).not.toContain('row-tag')
+  })
+})

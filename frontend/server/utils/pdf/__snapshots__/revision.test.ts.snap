@@ -1,5 +1,75 @@
 // Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
 
+exports[`deferred balance phase > snapshot · bm 1`] = `
+"<div class="payment-plan inline">
+    <div class="eyebrow">Pelan pembayaran</div>
+    <h2 class="pp-title">Bayaran Berperingkat</h2>
+    <div class="pp-line">5 peringkat · jumlah RM 10,000.00</div>
+    <div class="caption">Peringkat bayaran</div>
+    <div class="schedule"><table>
+    <thead><tr>
+      <th>Peringkat</th><th>Bahagian</th><th class="r">Jumlah</th>
+    </tr></thead>
+    <tbody><tr>
+        <td class="c-item">Peringkat 1</td>
+        <td class="c-detail">Semasa tandatangan · 5%</td>
+        <td class="c-price"><span class="price-free">RM 500.00</span></td>
+      </tr><tr>
+        <td class="c-item">Peringkat 2</td>
+        <td class="c-detail">M2 · 5%</td>
+        <td class="c-price"><span class="price-free">RM 500.00</span></td>
+      </tr><tr>
+        <td class="c-item">Peringkat 3</td>
+        <td class="c-detail">M4 · 5%</td>
+        <td class="c-price"><span class="price-free">RM 500.00</span></td>
+      </tr><tr>
+        <td class="c-item">Peringkat 4</td>
+        <td class="c-detail">Go-live · 5%</td>
+        <td class="c-price"><span class="price-free">RM 500.00</span></td>
+      </tr><tr>
+        <td class="c-item">Peringkat 5 <span class="row-tag">Tertunda</span></td>
+        <td class="c-detail">Baki tertunda, dibayar daripada 30% keuntungan bersih · 80%</td>
+        <td class="c-price"><span class="price-free">RM 8,000.00</span></td>
+      </tr></tbody>
+  </table></div>
+  </div>"
+`;
+
+exports[`deferred balance phase > snapshot · en 1`] = `
+"<div class="payment-plan inline">
+    <div class="eyebrow">Payment plan</div>
+    <h2 class="pp-title">Payment by Phase</h2>
+    <div class="pp-line">5 phases · total RM 10,000.00</div>
+    <div class="caption">Payment phases</div>
+    <div class="schedule"><table>
+    <thead><tr>
+      <th>Phase</th><th>Share</th><th class="r">Amount</th>
+    </tr></thead>
+    <tbody><tr>
+        <td class="c-item">Phase 1</td>
+        <td class="c-detail">Semasa tandatangan · 5%</td>
+        <td class="c-price"><span class="price-free">RM 500.00</span></td>
+      </tr><tr>
+        <td class="c-item">Phase 2</td>
+        <td class="c-detail">M2 · 5%</td>
+        <td class="c-price"><span class="price-free">RM 500.00</span></td>
+      </tr><tr>
+        <td class="c-item">Phase 3</td>
+        <td class="c-detail">M4 · 5%</td>
+        <td class="c-price"><span class="price-free">RM 500.00</span></td>
+      </tr><tr>
+        <td class="c-item">Phase 4</td>
+        <td class="c-detail">Go-live · 5%</td>
+        <td class="c-price"><span class="price-free">RM 500.00</span></td>
+      </tr><tr>
+        <td class="c-item">Phase 5 <span class="row-tag">Deferred</span></td>
+        <td class="c-detail">Baki tertunda, dibayar daripada 30% keuntungan bersih · 80%</td>
+        <td class="c-price"><span class="price-free">RM 8,000.00</span></td>
+      </tr></tbody>
+  </table></div>
+  </div>"
+`;
+
 exports[`phased lump sum (Payment by Phase) > snapshot · bm 1`] = `
 "<div class="payment-plan inline">
     <div class="eyebrow">Pelan pembayaran</div>

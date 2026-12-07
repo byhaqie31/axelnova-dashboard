@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Support\RecordsActivity;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -26,6 +27,7 @@ class Invoice extends Model
         'public_token',
         'type',
         'instalment_no',
+        'deferred',
         'care_period',
         'payload',
         'inputs',
@@ -48,6 +50,7 @@ class Invoice extends Model
             'payload' => 'array',
             'inputs' => 'array',
             'instalment_no' => 'integer',
+            'deferred' => 'boolean',
             'care_period' => 'date',
             'amount_total' => 'decimal:2',
             'amount_paid' => 'decimal:2',
@@ -86,6 +89,51 @@ class Invoice extends Model
     public function getPdfPathAttribute(): string
     {
         return "/documents/{$this->public_token}/pdf";
+    }
+
+    /**
+     * Issued, unpaid and past its due date. A DEFERRED invoice (the deferred
+     * balance phase) has no due date and is never overdue.
+     */
+    public function isOverdue(): bool
+    {
+        return $this->status === 'issued' && ! $this->deferred && $this->due_at !== null && $this->due_at->lt(today());
+    }
+
+    /**
+     * How much of the bill is paid, for display on EVERY invoice — derived from
+     * the stored status + observer-maintained paid cache, never stored:
+     * `void`, `paid`, `partially_paid` (issued with money recorded) or `unpaid`.
+     */
+    public function paymentState(): string
+    {
+        return match (true) {
+            $this->status === 'void' => 'void',
+            $this->status === 'paid' => 'paid',
+            (float) ($this->amount_paid ?? 0) > 0 => 'partially_paid',
+            default => 'unpaid',
+        };
+    }
+
+    /** Overdue invoices (issued, past due) — deferred ones never count. */
+    public function scopeOverdue(Builder $query): Builder
+    {
+        // due_at is a DATE column — plain comparison is index-friendly.
+        return $query->where('status', 'issued')
+            ->where('deferred', false)
+            ->where('due_at', '<', today()->toDateString());
+    }
+
+    /**
+     * Invoices a due-soon / overdue reminder may chase: issued, dated, and not
+     * the deferred balance (no due date, paid whenever the client can). Any
+     * reminder sweep must start from this scope.
+     */
+    public function scopeChaseable(Builder $query): Builder
+    {
+        return $query->where('status', 'issued')
+            ->where('deferred', false)
+            ->whereNotNull('due_at');
     }
 
     /**

@@ -1,19 +1,28 @@
 <script setup lang="ts">
 import { formatMyr } from '~/utils/money'
+import type { DeferredBalanceView } from '~/composables/paymentPlan'
+import { fmtRm } from '~/composables/paymentPlan'
 definePageMeta({ layout: 'admin', middleware: 'admin-auth' })
 
 const route = useRoute()
 const { apiFetch } = useAdminAuth()
 const toast = useAdminToast()
 
-interface OrderInvoice { id: number, number: string, status: string, amount_total: string, amount_paid: string | null }
+interface OrderInvoice { id: number, number: string, status: string, amount_total: string, amount_paid: string | null, deferred?: boolean }
 interface Order {
   id: number
   order_number: string
   name: string | null
   remaining_myr: number
   invoices?: OrderInvoice[]
+  /** The deferred balance phase, when the order's plan has one (Order::planView). */
+  payment_plan?: { deferred?: DeferredBalanceView | null } | null
 }
+
+// "Settle balance" (?deferred=1) pays toward the order's deferred balance. When
+// the deferred phase has no open invoice yet, the allocation is this sentinel
+// and the API issues the invoice with the payment (`deferred: true`).
+const DEFERRED = 'deferred'
 
 const orderId = computed(() => route.query.order_id ? String(route.query.order_id) : '')
 const order = ref<Order | null>(null)
@@ -50,10 +59,35 @@ const methodOptions = [
   { value: 'other', label: 'Other' },
 ]
 
+const deferredBalance = computed(() => order.value?.payment_plan?.deferred ?? null)
+// The deferred phase still needs its first payment (no open invoice to allocate to).
+const deferredUninvoiced = computed(() => {
+  const d = deferredBalance.value
+  return !!d && !d.settled && d.invoice?.status !== 'issued'
+})
+
 const invoiceItems = computed(() => [
   { label: '— Not allocated —', value: '' },
-  ...(order.value?.invoices ?? []).map(d => ({ label: `${d.number} (${formatMyr(d.amount_total)})`, value: String(d.id) })),
+  ...(deferredUninvoiced.value && deferredBalance.value
+    ? [{ label: `Deferred balance — issues the Phase ${deferredBalance.value.n} invoice`, value: DEFERRED }]
+    : []),
+  ...(order.value?.invoices ?? []).map(d => ({
+    label: `${d.number} (${formatMyr(d.amount_total)})${d.deferred ? ' · deferred balance' : ''}`,
+    value: String(d.id),
+  })),
 ])
+
+// Paying toward the deferred balance (its open invoice, or the sentinel)? Then
+// the amount is capped at what is left on it — the API refuses anything more.
+const deferredTarget = computed(() => {
+  if (form.invoice_id === DEFERRED) return true
+  return !!order.value?.invoices?.find(d => String(d.id) === form.invoice_id)?.deferred
+})
+const deferredLeft = computed(() => {
+  if (form.invoice_id === DEFERRED) return Number(deferredBalance.value?.remaining_myr) || 0
+  const inv = order.value?.invoices?.find(d => String(d.id) === form.invoice_id)
+  return inv ? Math.max(Number(inv.amount_total) - Number(inv.amount_paid ?? 0), 0) : 0
+})
 
 async function fetchOrder() {
   if (!orderId.value) { error.value = 'No order specified.'; loading.value = false; return }
@@ -65,6 +99,12 @@ async function fetchOrder() {
     // Drop a pre-allocated ?invoice_id that doesn't belong to this order.
     if (form.invoice_id && !res.data.invoices?.some(d => String(d.id) === form.invoice_id)) {
       form.invoice_id = ''
+    }
+    // "Settle balance": target the deferred balance — its open invoice, or the
+    // sentinel that issues one with this payment.
+    const deferred = res.data.payment_plan?.deferred
+    if (route.query.deferred && deferred && !deferred.settled) {
+      form.invoice_id = deferred.invoice?.status === 'issued' ? String(deferred.invoice.id) : DEFERRED
     }
     // No explicit allocation requested: preselect the order's only open
     // invoice so a plain "record payment" can't silently strand it unpaid.
@@ -85,6 +125,11 @@ async function fetchOrder() {
 // Default the amount to what's actually owed: the allocated invoice's
 // outstanding balance, or the order's remaining total when unallocated.
 function prefillAmount() {
+  if (form.invoice_id === DEFERRED) {
+    const left = Number(deferredBalance.value?.remaining_myr) || 0
+    form.amount = left > 0 ? String(Number(left.toFixed(2))) : ''
+    return
+  }
   if (form.invoice_id) {
     const inv = order.value?.invoices?.find(d => String(d.id) === form.invoice_id)
     if (inv) {
@@ -110,10 +155,15 @@ async function record() {
     toast.error('Enter a reference', 'Every payment needs a traceable reference (transaction ID, transfer ref…).')
     return
   }
+  if (deferredTarget.value && Number(form.amount) - deferredLeft.value > 0.004) {
+    toast.error('Amount is more than the balance', `Only RM ${fmtRm(deferredLeft.value)} is left on the deferred balance.`)
+    return
+  }
   saving.value = true
   try {
     const body: Record<string, unknown> = { amount_myr: Number(form.amount), method: form.method, reference: form.reference.trim() }
-    if (form.invoice_id) body.invoice_id = Number(form.invoice_id)
+    if (form.invoice_id === DEFERRED) body.deferred = true
+    else if (form.invoice_id) body.invoice_id = Number(form.invoice_id)
     if (form.paid_at) body.paid_at = form.paid_at
     if (form.notes) body.notes = form.notes
     const res = await apiFetch<{ payment: { data: { id: number } } | { id: number } }>(
@@ -123,8 +173,11 @@ async function record() {
     toast.success('Payment recorded', 'The order and invoice totals are updated.')
     await navigateTo(`/admin/payments/${id}`)
   }
-  catch {
-    toast.error('Couldn’t record payment', 'Please try again.')
+  catch (e: unknown) {
+    // Surface the API's reason (e.g. more than is left on the deferred balance).
+    const data = (e as { data?: { message?: string, errors?: Record<string, string[]> } })?.data
+    const reason = data?.errors ? Object.values(data.errors)[0]?.[0] : null
+    toast.error('Couldn’t record payment', reason ?? data?.message ?? 'Please try again.')
   }
   finally {
     saving.value = false
@@ -181,6 +234,13 @@ v-for="m in methodOptions" :key="m.value" type="button" class="standard-pill max
           <label class="block">
             <span class="text-[11px] font-medium uppercase tracking-wider" style="color: var(--color-text-tertiary);">Allocate to invoice</span>
             <AdminSelect v-model="form.invoice_id" class="mt-1" :items="invoiceItems" />
+            <span v-if="deferredTarget" class="mt-1.5 flex items-start gap-1.5 text-[11px] tabular-nums" style="color: var(--color-text-secondary);">
+              <UIcon name="i-lucide-hourglass" class="size-3.5 shrink-0 mt-px" style="color: var(--color-accent);" />
+              <span>
+                Deferred balance · RM {{ fmtRm(deferredLeft) }} left. Any amount up to that.
+                <template v-if="form.invoice_id === DEFERRED">This first payment issues the Phase {{ deferredBalance?.n }} invoice.</template>
+              </span>
+            </span>
           </label>
           <label class="block">
             <span class="text-[11px] font-medium uppercase tracking-wider" style="color: var(--color-text-tertiary);">Reference <span :style="{ color: 'var(--color-danger)' }">*</span></span>

@@ -191,6 +191,10 @@
   --status-email_delivered-bg: var(--status-succeeded-bg);
   --status-delayed-fg:     var(--status-expired-fg);
   --status-delayed-bg:     var(--status-expired-bg);
+  /* An issued invoice with money recorded on it (InvoiceResource payment_state) —
+     amber like the other in-between states; `.dark` carries through. */
+  --status-partially_paid-fg: var(--status-expired-fg);
+  --status-partially_paid-bg: var(--status-expired-bg);
   --status-bounced-fg:     var(--status-failed-fg);
   --status-bounced-bg:     var(--status-failed-bg);
   --status-complained-fg:  var(--status-failed-fg);
@@ -866,6 +870,7 @@ h1 { letter-spacing: -0.045em; }
 .status-pill[data-status="discarded"]   { color: var(--status-discarded-fg);  background: var(--status-discarded-bg); }
 .status-pill[data-status="email_delivered"] { color: var(--status-email_delivered-fg); background: var(--status-email_delivered-bg); }
 .status-pill[data-status="delayed"]     { color: var(--status-delayed-fg);    background: var(--status-delayed-bg); }
+.status-pill[data-status="partially_paid"] { color: var(--status-partially_paid-fg); background: var(--status-partially_paid-bg); }
 .status-pill[data-status="bounced"]     { color: var(--status-bounced-fg);    background: var(--status-bounced-bg); }
 .status-pill[data-status="complained"]  { color: var(--status-complained-fg); background: var(--status-complained-bg); }
 

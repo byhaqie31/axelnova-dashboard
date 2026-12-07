@@ -6,7 +6,9 @@
 // Handles every plan shape: instalment / partner (deposit + monthly schedule),
 // a lump sum billed by phase (40/40/20 …), and a plain lump sum after a revise.
 // Care Plan coverage periods sit underneath. Read-only: billing happens in the
-// Invoices module, reached through each row's "Issue" link.
+// Invoices module, reached through each row's "Issue" link — except the
+// DEFERRED phase (paid off in any amounts, no due date), whose row links to
+// "Settle" instead: its first payment issues the invoice.
 import type { NettedState, OrderPlanView, PlanInvoiceRef } from '~/composables/paymentPlan'
 import { fmtRm, fmtYm, fmtYmd } from '~/composables/paymentPlan'
 
@@ -31,6 +33,7 @@ interface Row {
   netting: NettedState | null
   issueHref: string
   next: boolean
+  deferred?: boolean
 }
 
 const scheduled = computed(() => props.plan?.plan === 'instalment' || props.plan?.plan === 'partner')
@@ -42,7 +45,8 @@ const rows = computed<Row[]>(() => {
   if (p.phased) {
     return p.phases.map(ph => ({
       key: `phase:${ph.n}`, label: ph.label, due: ph.pct_label, amount: ph.amount,
-      invoice: ph.invoice, netting: ph.netting, issueHref: `${base}&phase=${ph.n}`, next: ph.n === p.next_phase_no,
+      invoice: ph.invoice, netting: ph.netting, next: ph.n === p.next_phase_no, deferred: ph.deferred,
+      issueHref: ph.deferred ? `/admin/payments/new?order_id=${props.orderId}&deferred=1` : `${base}&phase=${ph.n}`,
     }))
   }
   const deposit: Row = {
@@ -73,7 +77,11 @@ const planChip = computed(() => {
 const summary = computed(() => {
   const p = props.plan
   if (!p) return ''
-  if (p.phased) return `${p.phases.map(ph => ph.pct_label).join(' / ')} · total RM ${fmtRm(p.plan_total_myr)}`
+  if (p.phased) {
+    const deferred = p.phases.find(ph => ph.deferred)
+    return `${p.phases.map(ph => ph.pct_label).join(' / ')} · total RM ${fmtRm(p.plan_total_myr)}`
+      + (deferred ? ` · phase ${deferred.n} deferred` : '')
+  }
   if (scheduled.value) {
     return `${p.deposit_label} RM ${fmtRm(p.deposit_myr)} + ${p.months} × RM ${fmtRm(p.monthly_myr)} on the ${p.billing_day}`
       + `${p.includes_care_plan ? ' · includes care plan' : ''} · total RM ${fmtRm(p.plan_total_myr)}`
@@ -136,7 +144,10 @@ function carePeriodLabel(c: CarePlanPeriod): string {
           </thead>
           <tbody>
             <tr v-for="r in rows" :key="r.key" class="border-t align-top" :style="{ borderColor: 'var(--color-border)' }">
-              <td class="px-3 py-2" :style="{ color: r.key === 'deposit' || r.key === 'phase:1' ? 'var(--color-text)' : 'var(--color-text-secondary)', fontWeight: r.key === 'deposit' || r.key === 'phase:1' ? 500 : 400 }">{{ r.label }}</td>
+              <td class="px-3 py-2" :style="{ color: r.key === 'deposit' || r.key === 'phase:1' ? 'var(--color-text)' : 'var(--color-text-secondary)', fontWeight: r.key === 'deposit' || r.key === 'phase:1' ? 500 : 400 }">
+                {{ r.label }}
+                <AdminDeferredTag v-if="r.deferred" class="ml-1 align-[1px]" />
+              </td>
               <td class="px-3 py-2 whitespace-nowrap" style="color: var(--color-text-secondary);">{{ r.due }}</td>
               <td class="px-3 py-2 text-right whitespace-nowrap" style="color: var(--color-text);">
                 RM {{ fmtRm(r.amount) }}
@@ -158,8 +169,8 @@ function carePeriodLabel(c: CarePlanPeriod): string {
                 </NuxtLink>
                 <NuxtLink
                   v-else :to="r.issueHref" class="font-medium"
-                  :style="{ color: r.next ? 'var(--color-accent)' : 'var(--color-text-tertiary)' }">
-                  Issue
+                  :style="{ color: r.next || r.deferred ? 'var(--color-accent)' : 'var(--color-text-tertiary)' }">
+                  {{ r.deferred ? 'Settle' : 'Issue' }}
                 </NuxtLink>
               </td>
             </tr>

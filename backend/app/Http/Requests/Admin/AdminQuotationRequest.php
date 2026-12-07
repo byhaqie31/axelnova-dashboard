@@ -91,6 +91,8 @@ class AdminQuotationRequest extends FormRequest
             'document.phases' => ['nullable', 'array', 'min:'.PaymentPlan::MIN_PHASES, 'max:'.PaymentPlan::MAX_PHASES],
             'document.phases.*.label' => ['nullable', 'string', 'max:80'],
             'document.phases.*.pct' => ['required_with:document.phases', 'numeric', 'gt:0', 'max:100'],
+            // The LAST phase may be a deferred balance (paid off in any amounts).
+            'document.phases.*.deferred' => ['nullable', 'boolean'],
             'document.care_plan_monthly_myr' => ['nullable', 'numeric', 'min:0'],
             'document.tax_rate' => ['nullable', 'numeric', 'min:0', 'max:1'],
 
@@ -128,9 +130,12 @@ class AdminQuotationRequest extends FormRequest
             }
 
             // Phases only split a lump sum, and must add up to the whole of it.
+            // A deferred phase: lump sum only, one per plan, the last phase.
             $phases = $this->input('document.phases');
             if (is_array($phases) && $phases !== []) {
-                if (in_array($this->input('document.payment_plan'), [PaymentPlan::INSTALMENT, PaymentPlan::PARTNER], true)) {
+                if ($deferred = PaymentPlan::deferredPhaseError($phases, $this->input('document.payment_plan'))) {
+                    $validator->errors()->add('document.phases', $deferred);
+                } elseif (in_array($this->input('document.payment_plan'), [PaymentPlan::INSTALMENT, PaymentPlan::PARTNER], true)) {
                     $validator->errors()->add('document.phases', 'Phases split a lump sum — an instalment or partner plan has its own schedule.');
                 } elseif (abs(array_sum(array_map(fn ($p) => (float) ($p['pct'] ?? 0), $phases)) - 100) >= 0.01) {
                     $validator->errors()->add('document.phases', 'The phases must add up to 100%.');

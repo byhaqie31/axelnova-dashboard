@@ -8,6 +8,8 @@
 // read-only — never stored. The payment plan adds the instalment / partner
 // schedule fields; a lump sum can instead be split into any number of phases
 // (40/40/20, 50/50, 20×5 — must total 100%, phase 1 is the up-front payment).
+// The LAST phase may be deferred: a balance the client pays off in any amounts,
+// whenever they can (no due date) — the toggle is disabled on every other row.
 // Every figure shown here mirrors the backend PaymentPlan class (see
 // composables/paymentPlan.ts), which is what the PDF and the order read.
 import type { PaymentPhase, PaymentPlanInputs } from '~/composables/paymentPlan'
@@ -146,6 +148,24 @@ function removePhase(i: number) {
   if (plan.value.phases.length < MIN_PHASES) plan.value.phases = []
 }
 
+// Deferred balance: only the last phase can carry it (the backend refuses any
+// other), so the flag never survives on a row that stops being last.
+const lastPhaseIndex = computed(() => plan.value.phases.length - 1)
+const deferredIndex = computed(() => {
+  const i = lastPhaseIndex.value
+  return i >= 0 && plan.value.phases[i]?.deferred ? i : -1
+})
+function toggleDeferred(i: number) {
+  if (i !== lastPhaseIndex.value) return
+  const phase = plan.value.phases[i]
+  if (phase) phase.deferred = !phase.deferred
+}
+watch(() => plan.value.phases.map(p => !!p.deferred).join(), () => {
+  plan.value.phases.forEach((p, i) => {
+    if (p.deferred && i !== lastPhaseIndex.value) p.deferred = false
+  })
+})
+
 // Leaving the lump sum drops its phases (a scheduled plan has its own schedule).
 watch(() => plan.value.payment_plan, (p) => {
   if (p !== 'lump_sum') plan.value.phases = []
@@ -257,7 +277,7 @@ const fieldStyle = { borderColor: 'var(--color-border)', color: 'var(--color-tex
         <div v-else class="rounded-xl border p-3 max-md:p-2.5 space-y-2" :style="{ borderColor: 'var(--color-border)', background: 'var(--color-bg)' }">
           <div
             v-for="(phase, i) in plan.phases" :key="i"
-            class="grid grid-cols-[1.5rem_1fr_5.5rem_auto_auto] max-md:grid-cols-[1.25rem_1fr_4.75rem_auto] gap-2 items-center"
+            class="grid grid-cols-[1.5rem_1fr_5.5rem_auto_auto_auto] max-md:grid-cols-[1.25rem_1fr_4.75rem_auto_auto] gap-2 items-center"
           >
             <span class="text-[12px] tabular-nums text-center" style="color: var(--color-text-tertiary);">{{ i + 1 }}</span>
             <input
@@ -272,6 +292,21 @@ const fieldStyle = { borderColor: 'var(--color-border)', color: 'var(--color-tex
             <span class="text-[12px] tabular-nums text-right whitespace-nowrap max-md:hidden" style="color: var(--color-text);">
               {{ props.total > 0 ? `RM ${fmtRm(phaseRm[i] ?? 0)}` : '—' }}
             </span>
+            <!-- Deferred balance — the last phase only; disabled (with a hint) on every other row. -->
+            <button
+              type="button"
+              class="inline-flex items-center gap-1 rounded-md border px-2 py-1 max-md:px-2 max-md:py-1.5 text-[11px] font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-40"
+              :style="phase.deferred && i === lastPhaseIndex
+                ? { borderColor: 'var(--color-accent)', background: 'var(--color-accent-soft)', color: 'var(--color-accent)' }
+                : { borderColor: 'var(--color-border)', background: 'var(--color-bg-elevated)', color: 'var(--color-text-secondary)' }"
+              :disabled="i !== lastPhaseIndex"
+              :aria-pressed="!!phase.deferred && i === lastPhaseIndex"
+              :title="i === lastPhaseIndex ? 'Deferred balance: paid off in any amounts, whenever the client can — no due date' : 'Only the last phase can be deferred'"
+              @click="toggleDeferred(i)"
+            >
+              <UIcon name="i-lucide-hourglass" class="size-3" />
+              <span class="max-md:sr-only">Deferred</span>
+            </button>
             <button
               type="button" class="p-1.5 rounded-md" style="color: var(--color-text-tertiary);"
               :aria-label="`Remove phase ${i + 1}`" @click="removePhase(i)"
@@ -289,6 +324,16 @@ const fieldStyle = { borderColor: 'var(--color-border)', color: 'var(--color-tex
               {{ phasesBalanced ? 'Totals 100%' : `Totals ${phasePctTotal}% — must be 100% to save` }}
             </p>
           </div>
+          <p v-if="deferredIndex >= 0" class="text-[11px] tabular-nums flex items-start gap-1.5" style="color: var(--color-text-secondary);">
+            <UIcon name="i-lucide-hourglass" class="size-3.5 shrink-0 mt-px" style="color: var(--color-accent);" />
+            <span>
+              Phase {{ deferredIndex + 1 }} is a deferred balance<template v-if="props.total > 0"> of RM {{ fmtRm(phaseRm[deferredIndex] ?? 0) }}</template>:
+              no due date, paid off in any amounts, whenever the client can. Its label prints as written.
+            </span>
+          </p>
+          <p v-else class="text-[11px]" style="color: var(--color-text-tertiary);">
+            The last phase can be a deferred balance — no due date, paid off in any amounts. Only the last phase can be deferred.
+          </p>
         </div>
       </div>
 

@@ -48,6 +48,15 @@ The admin surfaces of [QUOTATION-REVISIONS.md](../global/QUOTATION-REVISIONS.md)
 
 `AdminInvoiceForm` gained the `phase`, `care_plan` (a month picker bounded by the separate Care Plan period) and — edit only — `adjustment` types, and greys out anything the netting already settled.
 
+### Deferred balance — `OrderDeferredBalanceCard.vue`, `DeferredTag.vue`
+
+The last phase of a phased lump sum can be a **deferred balance**, paid off in any amounts with no due date ([PAYMENTS-LEDGER.md § Deferred balance](../global/PAYMENTS-LEDGER.md#deferred-balance)).
+
+- **`AdminOrderDeferredBalanceCard`** — on `/admin/orders/[id]` under the Payment card, only when `payment_plan.deferred` is set: the phase label as authored, total / paid / remaining (`PriceTag`), a progress bar, the invoice that takes the payments (`ReferenceCode` + `AdminStatusPill`), every payment against it, and **Settle balance** → `/admin/payments/new?order_id=…&deferred=1`. The record-payment page then targets the deferred balance (its open invoice, or a "Deferred balance — issues the Phase n invoice" option for the first payment), pre-fills what is left and refuses more client-side, as the API does.
+- **`AdminDeferredTag`** — the neutral "Deferred" chip (hourglass), used on the builder's phase row, the plan card, the order's invoice list and the invoices list / detail. Neutral on purpose: a deferred balance is not a warning.
+- Builder (`QuoteTermsDeposit.vue`): each phase row has a *Deferred* pill toggle, enabled on the **last** row only (disabled with a hint elsewhere); the flag is cleared from a row that stops being last.
+- Invoices show a derived **Partially paid** pill (`invoicePillStatus()` in `paymentPlan.ts`, InvoiceResource `payment_state`) for any issued invoice with money recorded — the stored status is still `issued`.
+
 ### `components/admin/EmailHistory.vue` — the "Emails" card
 
 Every email the dashboard sent about a record, newest first, with Resend's delivery status — feed `GET /api/v1/admin/emails` (see [EMAIL-SYSTEM.md](../global/EMAIL-SYSTEM.md)). Props: `related-type` + `related-id` (an `EmailLog::RELATED` alias — `quotation`, `invoice`, `inquiry`, `feedback`, `user`, …) **or** `email` (everything sent to an address), plus an optional `title`.

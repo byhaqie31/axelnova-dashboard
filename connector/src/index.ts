@@ -68,8 +68,13 @@ import { authApp } from "./auth";
  * create_blog_draft / update_blog_draft, rendered after the article and emitted
  * as FAQPage schema; get_blog_guide returns `faq_rules`. On update `faqs`
  * replaces the list (omit = keep, [] = clear).
+ * v6.4: deferred balance phase — `deferred: true` on the LAST of detailed.phases
+ * (lump sum only, at most one): a balance the client pays off in any amounts,
+ * with no due date. get_quotation / get_order show `deferred` on
+ * payment_plan.phases[] (+ deferred_phase_no), and get_order's tally adds
+ * deferred_balance_myr: agreed = paid + open invoiced + deferred balance + still to bill.
  */
-const CONNECTOR_VERSION = "6.3.0";
+const CONNECTOR_VERSION = "6.4.0";
 
 const CATALOG_PATH = "/api/v1/connector/catalog";
 const QUOTATIONS_PATH = "/api/v1/connector/quotations";
@@ -230,13 +235,19 @@ const draftInputShape = {
           z.object({
             label: z.string().optional().describe("What triggers this payment, e.g. 'On acceptance', 'At demo', 'At go-live' — printed as written."),
             pct: z.number().positive().max(100).describe("This phase's share of the total, in percent."),
+            deferred: z
+              .boolean()
+              .optional()
+              .describe(
+                "LAST phase only, at most one: a deferred balance the client pays off in any amounts, whenever they can — no due date, never overdue. Nothing is calculated from it (a '30% of net profit' clause is just the label). Refused on any other phase or on an instalment / partner plan.",
+              ),
           }),
         )
         .min(2)
         .max(10)
         .optional()
         .describe(
-          "lump_sum only: bill the total in phases — ANY split that adds up to 100%, e.g. 40/40/20, 50/50, 20/20/20/20/20. Phase 1 is the up-front payment (it replaces deposit_pct / deposit_amount_myr); amounts round to the ringgit and the last phase takes the remainder. The PDF prints a phases table.",
+          "lump_sum only: bill the total in phases — ANY split that adds up to 100%, e.g. 40/40/20, 50/50, 20/20/20/20/20. Phase 1 is the up-front payment (it replaces deposit_pct / deposit_amount_myr); amounts round to the ringgit and the last phase takes the remainder. The last phase may be `deferred: true` (e.g. 5/5/5/5/80 with the 80% paid off over time). The PDF prints a phases table, the deferred phase tagged.",
         ),
       care_plan_monthly_myr: z
         .number()
@@ -564,7 +575,7 @@ export class AxelNovaMCP extends McpAgent<Env> {
         "When package_key is set, modifiers/addon_keys/rush price it through the same engine as the public quote funnel; any line_items are stored as extras and NOT added to that estimate.",
         "For a quote spanning several catalog packages, pass packages[] (each entry its own package_key + modifiers + addon_keys) INSTEAD of the top-level package_key — the estimate sums the packages and the ETA is the longest. rush is still one flag for the whole quote.",
         "For a rich, presentation-grade proposal (grouped scope sections + What's included + option cards + a care plan), pass the `detailed` object INSTEAD — it is self-priced from its section amounts and must not be combined with package_key/packages/line_items.",
-        "Deposit: detailed.deposit_pct (whole %) OR detailed.deposit_amount_myr (a fixed ringgit figure — wins over the pct, use it for any agreed round amount). Payment plan: detailed.payment_plan lump_sum (default) | instalment (deposit, then instalment_months × instalment_amount_myr on billing_day from first_instalment_date) | partner (setup fee + monthly × months, default 24). A lump sum can instead be billed by phase: detailed.phases — any split totalling 100% (40/40/20, 50/50, 20×5 …), phase 1 is the up-front payment. A separate monthly Care Plan: detailed.care_plan_monthly_myr. The PDF prints the schedule / phases; the response's payment_plan shows the derived figures and any variance from the section total.",
+        "Deposit: detailed.deposit_pct (whole %) OR detailed.deposit_amount_myr (a fixed ringgit figure — wins over the pct, use it for any agreed round amount). Payment plan: detailed.payment_plan lump_sum (default) | instalment (deposit, then instalment_months × instalment_amount_myr on billing_day from first_instalment_date) | partner (setup fee + monthly × months, default 24). A lump sum can instead be billed by phase: detailed.phases — any split totalling 100% (40/40/20, 50/50, 20×5 …), phase 1 is the up-front payment. The LAST phase may be a deferred balance (deferred: true): the client pays it off in any amounts with no due date, and the order tracks what is left — nothing is computed from profit. A separate monthly Care Plan: detailed.care_plan_monthly_myr. The PDF prints the schedule / phases; the response's payment_plan shows the derived figures and any variance from the section total.",
         "project and intro set the document's title + lead-in on the PDF for any mode.",
         "locale (en, default | bm) picks the language of the PDF's template chrome (headings, captions, labels, footer, dates) — never of the content, which prints as written. Set bm when the founder wants a Bahasa Melayu document.",
         "Put every guess in assumptions and every unknown in open_questions so the founder can verify them.",
@@ -612,6 +623,7 @@ export class AxelNovaMCP extends McpAgent<Env> {
         "Read back ANY quotation by its reference code (e.g. AXNQ-2026-0007) — not only connector-created ones.",
         "A quotation keeps one reference for life; its terms live in numbered REVISIONS (R1, R2 …). `family` (overall status, current / open / draft revision numbers), `current_revision` (the accepted or latest terms) and `revisions` (number, status — draft / sent / accepted / superseded / rejected / expired / discarded — estimate, dates, change_reason) describe the whole quotation.",
         "The rest of the record (estimate, line items, payment_plan, assumptions, open questions, provenance, admin URL) is ONE revision, named in `revision`: by default the working one — the open draft / sent revision if any, else the current — or pass `revision` for a specific one.",
+        "payment_plan.phases[] carries `deferred` (true on a deferred balance phase — the last one, paid off in any amounts, no due date) and deferred_phase_no names it (null when there is none).",
         "To browse or filter without a reference code, use list_quotations.",
       ].join(" "),
       {
@@ -639,8 +651,9 @@ export class AxelNovaMCP extends McpAgent<Env> {
       [
         "READ-ONLY. The money view of an order — use it to check an order TALLIES, e.g. after the founder accepts a revised quotation.",
         "Pass the AXNO order number, or the AXNQ reference of the accepted quotation it came from (404 with a hint while the quotation has no order yet).",
-        "`tally`: agreed_total_myr = paid_to_date_myr + open_invoiced_myr + still_to_bill_myr when it tallies; over_billed_myr > 0 means live invoices ask for more than is left; overpaid_myr flags money paid beyond the total (a credit note, handled by hand).",
-        "`payment_plan`: each instalment / phase with its invoice and, after a revision, its netting state (settled by earlier payments / adjustment / due). Also every invoice (status, void_reason, which revision it billed), the payments, Care Plan periods, the revision chain and flags.",
+        "`tally`: agreed_total_myr = paid_to_date_myr + open_invoiced_myr + deferred_balance_myr + still_to_bill_myr when it tallies; over_billed_myr > 0 means live invoices ask for more than is left; overpaid_myr flags money paid beyond the total (a credit note, handled by hand).",
+        "deferred_balance_myr is what is left on a deferred balance phase (the last phase of a lump sum, paid off in any amounts with no due date), invoiced or not — its invoice's unpaid part counts there, never in open_invoiced_myr; payment_status stays partial until it reaches zero. 0 when the plan has none.",
+        "`payment_plan`: each instalment / phase with its invoice and, after a revision, its netting state (settled by earlier payments / adjustment / due); phases[].deferred marks the deferred phase and payment_plan.deferred is its balance (total, paid, remaining, invoice, payments). Also every invoice (status, payment_state, deferred, void_reason, which revision it billed), the payments, Care Plan periods, the revision chain and flags.",
         "You cannot issue, edit, void or send invoices or record payments — tell the founder what to do in the admin (admin_url).",
       ].join(" "),
       {

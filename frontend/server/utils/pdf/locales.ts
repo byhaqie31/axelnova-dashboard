@@ -77,8 +77,9 @@ export interface LocaleStrings {
       /** "{count} phases" */
       phases: string;
     };
-    /** The phases table of a lump sum billed by phase; `row` is "Phase {n}". */
-    phases: { caption: string; phase: string; share: string; amount: string; row: string };
+    /** The phases table of a lump sum billed by phase; `row` is "Phase {n}";
+     *  `deferred` tags the deferred balance phase (paid off in any amounts, no due date). */
+    phases: { caption: string; phase: string; share: string; amount: string; row: string; deferred: string };
     /** A separate Care Plan subscription line under the plan. */
     care: string;
     rows: {
@@ -149,7 +150,7 @@ const en: LocaleStrings = {
       instalments: "{months} × {amount}", billed: "billed on the {day}", balance: "balance {amount} on completion",
       total: "total {amount}", separator: " · ", phases: "{count} phases",
     },
-    phases: { caption: "Payment phases", phase: "Phase", share: "Share", amount: "Amount", row: "Phase {n}" },
+    phases: { caption: "Payment phases", phase: "Phase", share: "Share", amount: "Amount", row: "Phase {n}", deferred: "Deferred" },
     care: "Care Plan: {amount} per month, billed separately",
     rows: {
       deposit: "Deposit", setup: "Setup fee", monthly: "Monthly instalment", monthlyFee: "Monthly fee",
@@ -216,7 +217,7 @@ const bm: LocaleStrings = {
       instalments: "{months} × {amount}", billed: "dibil pada {day}", balance: "baki {amount} selepas siap",
       total: "jumlah {amount}", separator: " · ", phases: "{count} peringkat",
     },
-    phases: { caption: "Peringkat bayaran", phase: "Peringkat", share: "Bahagian", amount: "Jumlah", row: "Peringkat {n}" },
+    phases: { caption: "Peringkat bayaran", phase: "Peringkat", share: "Bahagian", amount: "Jumlah", row: "Peringkat {n}", deferred: "Tertunda" },
     care: "Care Plan: {amount} sebulan, dibil berasingan",
     rows: {
       deposit: "Deposit", setup: "Yuran penyediaan", monthly: "Ansuran bulanan", monthlyFee: "Bayaran bulanan",

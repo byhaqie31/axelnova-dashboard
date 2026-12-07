@@ -9,7 +9,9 @@ use Illuminate\Http\Resources\Json\JsonResource;
 
 /**
  * Cross-order invoice list/detail shape. Client + order context ride along from
- * the eager-loaded `order` relation; `is_overdue` is derived (issued + past due).
+ * the eager-loaded `order` relation; `is_overdue` is derived (issued + past due,
+ * never a deferred invoice) and so is `payment_state` (unpaid / partially_paid /
+ * paid / void — display only, the stored status is unchanged).
  */
 class InvoiceResource extends JsonResource
 {
@@ -27,8 +29,12 @@ class InvoiceResource extends JsonResource
             'email' => $this->whenLoaded('order', fn () => $this->order?->client?->email),
             'type' => $this->type,
             'instalment_no' => $this->instalment_no,
+            // Bills the deferred balance phase: no due date, never overdue,
+            // takes payments of any amount up to what is left.
+            'deferred' => (bool) $this->deferred,
             'care_period' => $this->care_period?->format('Y-m'),
             'status' => $this->status,
+            'payment_state' => $this->resource->paymentState(),
             // Why a supersede voided it ("Superseded by R2"), and the revision it billed.
             'void_reason' => $this->void_reason,
             'revision_number' => $this->whenLoaded('revision', fn () => $this->revision?->number),
@@ -38,7 +44,7 @@ class InvoiceResource extends JsonResource
             'issued_at' => $this->issued_at?->toISOString(),
             'paid_at' => $this->paid_at?->toISOString(),
             // Issued and past its due date — an unpaid bill that's late.
-            'is_overdue' => $this->status === 'issued' && $this->due_at && $this->due_at->lt(today()),
+            'is_overdue' => $this->resource->isOverdue(),
             'pdf_path' => $this->pdf_path,
             'emailed_at' => $this->emailed_at?->toISOString(),
             'emailed_to' => $this->emailed_to,

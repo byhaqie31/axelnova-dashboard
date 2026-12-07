@@ -31,11 +31,14 @@ class InvoicesController extends Controller
             'revision:id,number',
         ])->latest('issued_at');
 
-        // `overdue` is a derived state (issued + past due), not a stored status.
+        // `overdue` (issued + past due, never the deferred balance) and
+        // `partially_paid` (issued with money recorded) are derived states, not
+        // stored statuses.
         $status = $request->query('status');
         if ($status === 'overdue') {
-            // due_at is a DATE column — plain comparison is index-friendly.
-            $query->where('status', 'issued')->where('due_at', '<', today()->toDateString());
+            $query->overdue();
+        } elseif ($status === 'partially_paid') {
+            $query->where('status', 'issued')->where('amount_paid', '>', 0);
         } elseif ($status) {
             $query->where('status', $status);
         }
