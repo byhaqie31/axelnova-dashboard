@@ -30,6 +30,15 @@ migrateGroupLabel(navGroupsOpen)
 const route = useRoute()
 const { logout, jumpToTeam } = useAdminAuth()
 
+// Release identity baked in by the deploy (docs/global/DEPLOY.md § Releases):
+// "v1.4.0 · release 12", linking to that GitHub Release. "dev" locally.
+const { appVersion, appRelease } = useRuntimeConfig().public
+const releaseLabel = computed(() =>
+  appRelease ? `${appVersion} · release ${appRelease}` : String(appVersion || 'dev'))
+const releaseUrl = computed(() => /^v\d+\.\d+\.\d+$/.test(String(appVersion))
+  ? `https://github.com/byhaqie31/axelnova-dashboard/releases/tag/${appVersion}`
+  : null)
+
 // Light / dark toggle — flips the persisted colour-mode preference (same engine
 // as the public site). @nuxt/ui swaps the `.dark` class before paint.
 const colorMode = useColorMode()
@@ -227,6 +236,23 @@ useHead({ title: 'Admin Portal' })
                   <UIcon name="i-lucide-star" class="size-3" />
                   Founder
                 </span>
+              </div>
+
+              <!-- Which release is live — every deploy of main is one, tagged vX.Y.Z. -->
+              <div
+                class="border-t px-4 py-2.5 flex items-center justify-between gap-3 text-[11px]"
+                :style="{ borderColor: 'var(--color-border)', color: 'var(--color-text-tertiary)' }"
+              >
+                <span class="inline-flex items-center gap-1.5">
+                  <UIcon name="i-lucide-tag" class="size-3.5" />
+                  Release
+                </span>
+                <a
+                  v-if="releaseUrl" :href="releaseUrl" target="_blank" rel="noopener"
+                  class="font-mono tabular-nums transition-opacity hover:opacity-70"
+                  :style="{ color: 'var(--color-text-secondary)' }"
+                >{{ releaseLabel }}</a>
+                <span v-else class="font-mono" :style="{ color: 'var(--color-text-secondary)' }">{{ releaseLabel }}</span>
               </div>
 
               <div class="border-t" :style="{ borderColor: 'var(--color-border)' }">

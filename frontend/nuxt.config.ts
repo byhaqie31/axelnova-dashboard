@@ -86,6 +86,11 @@ export default defineNuxtConfig({
       apiBase: 'http://localhost:8003',
       // Public site origin (NUXT_PUBLIC_SITE_URL) — the admin-host redirect target.
       siteUrl: SITE_URL,
+      // Release identity, baked at build time by deploy-ghcr.yml (Dockerfile build
+      // args): "v1.4.0", the release count, and the commit. "dev" locally.
+      appVersion: process.env.APP_VERSION || 'dev',
+      appRelease: process.env.APP_RELEASE || '',
+      appCommit: process.env.APP_COMMIT || '',
     },
   },
 

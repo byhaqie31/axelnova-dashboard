@@ -13,6 +13,13 @@ COPY --from=deps /app/node_modules ./node_modules
 COPY . .
 ENV NODE_ENV=production
 ENV NODE_OPTIONS=--max-old-space-size=4096
+# Release identity, passed by deploy-ghcr.yml (docs/global/DEPLOY.md § Releases)
+# and baked into the build as public runtime config — the admin shows it. A
+# plain `docker build` (build-check.yml, local) reads "dev".
+ARG APP_VERSION=dev
+ARG APP_RELEASE=
+ARG APP_COMMIT=
+ENV APP_VERSION=$APP_VERSION APP_RELEASE=$APP_RELEASE APP_COMMIT=$APP_COMMIT
 RUN npm run build
 
 # ---------- runtime ----------
