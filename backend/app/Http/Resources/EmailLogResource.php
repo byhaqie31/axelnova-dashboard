@@ -36,6 +36,8 @@ class EmailLogResource extends JsonResource
             'sent_at' => $this->sent_at?->toIso8601String(),
             'status_changed_at' => $this->status_changed_at?->toIso8601String(),
             'created_at' => $this->created_at?->toIso8601String(),
+            // Its content was saved (emails sent once capture went live) — GET …/content.
+            'has_content' => (bool) ($this->body_exists ?? false),
             // The record the email is about, for a link; null when it has none.
             'related' => $this->related_type && $this->related_id
                 ? ['type' => $this->related_type, 'id' => $this->related_id]

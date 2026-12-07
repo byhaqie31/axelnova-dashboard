@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api\V1\Admin;
 use App\Http\Controllers\Controller;
 use App\Http\Resources\EmailLogResource;
 use App\Models\EmailLog;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
 use Illuminate\Validation\Rule;
@@ -23,7 +24,8 @@ use Illuminate\Validation\Rule;
  * that isn't on the first page; `meta.routes` counts the matching sends per
  * route (Resend vs the Hostinger backup) and `meta.first_sent_at` is when the
  * log begins. The log is ours and never pruned — Resend itself keeps an email
- * for only 30 days.
+ * for only 30 days. `has_content` marks rows whose content was saved
+ * (EmailLogBody), readable through content().
  */
 class EmailLogsController extends Controller
 {
@@ -75,11 +77,36 @@ class EmailLogsController extends Controller
                 : $query->where('status', $data['status']);
         }
 
-        return EmailLogResource::collection($query->paginate(25))
+        // withExists only here: its extra select would break the grouped count above.
+        return EmailLogResource::collection($query->withExists('body')->paginate(25))
             ->additional(['meta' => [
                 'problems' => $problems,
                 'routes' => (object) $routes->all(),
                 'first_sent_at' => EmailLog::query()->oldest('created_at')->value('created_at')?->toIso8601String(),
             ]]);
+    }
+
+    /**
+     * GET /api/v1/admin/emails/{emailLog}/content — what the email said, as it
+     * left. The HTML is the email's own markup: the admin shows it only in a
+     * sandboxed frame. 404 for an email sent before content was saved.
+     */
+    public function content(EmailLog $emailLog): JsonResponse
+    {
+        $body = $emailLog->body;
+
+        if ($body === null) {
+            return response()->json([
+                'message' => 'This email was sent before the dashboard started saving email content, so only its record is kept.',
+            ], 404);
+        }
+
+        return response()->json(['data' => [
+            'id' => $emailLog->id,
+            'html' => $body->html,
+            'text' => $body->text,
+            'attachments' => $body->attachments ?? [],
+            'redacted' => $body->redacted,
+        ]]);
     }
 }

@@ -221,6 +221,7 @@ Route::middleware([
 
         // Email history for a record's "Emails" panel (or every email to an address).
         Route::get('/emails', [EmailLogsController::class, 'index'])->name('emails.index');
+        Route::get('/emails/{emailLog}/content', [EmailLogsController::class, 'content'])->name('emails.content');
 
         // Payroll ledger (Task 7) — founder-only via the view-all-payroll gate
         // in-controller; everyone else reads their own payslips at
