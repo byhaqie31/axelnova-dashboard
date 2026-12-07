@@ -88,6 +88,13 @@ orange reads as an alert rather than a number.
 | `--chart-primary` | `--color-accent` (`#0071E3`) | `#2997FF` | Series 1 — the headline measure (collected) |
 | `--chart-secondary` | `#D97706` | (same) | Series 2 — the comparison measure (booked) |
 | `--chart-secondary-soft` | `rgba(217,119,6,0.12)` | (same) | Tinted fills / hover wash |
+| `--chart-primary-tint` | `#7DB4F2` | `#1E5FA6` | A lighter (dark: deeper) step of series 1 — the dashboard money split's "waiting on invoices" beside "collected" |
+
+`--chart-primary-tint` was checked with the dataviz validator in the 3-slot palette
+it ships in (primary · tint · secondary): ΔE 20.5 protan / 21.2 normal against `#0071E3`
+on white, ΔE 18.7 deutan / 19.2 normal against `#2997FF` on `#141B33` (a lighter dark-mode
+tint fails the chroma floor, hence deeper). Its contrast is under 3:1 on both surfaces,
+so it **only appears beside its listed figures** — never as a lone mark.
 
 These values are **validated, not chosen by eye.** The pair clears colorblind
 separation at ΔE ≈ 30 (protanopia) and ≈ 29 (tritanopia) against `--color-accent`

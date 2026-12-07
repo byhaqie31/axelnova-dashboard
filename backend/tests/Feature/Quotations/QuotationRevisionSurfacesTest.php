@@ -2,6 +2,7 @@
 
 namespace Tests\Feature\Quotations;
 
+use App\Http\Controllers\Api\V1\Admin\DashboardController;
 use App\Models\PricingConfig;
 use App\Models\Quotation;
 use App\Models\User;
@@ -175,7 +176,7 @@ class QuotationRevisionSurfacesTest extends TestCase
         $sent = Quotation::factory()->create();
         $this->postJson("/api/v1/admin/quotations/{$sent->id}/send", ['email' => false], $this->headers());
         Quotation::factory()->create();             // draft
-        Cache::forget('admin:dashboard:counts');
+        Cache::forget(DashboardController::COUNTS_CACHE_KEY);
 
         $this->getJson('/api/v1/admin/dashboard/counts', $this->headers())
             ->assertOk()

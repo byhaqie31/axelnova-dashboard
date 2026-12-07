@@ -35,8 +35,11 @@ const loading = ref(true)
 const error = ref('')
 const previewing = ref<EmailLogRow | null>(null)
 
+const route = useRoute()
+
 const filters = reactive({
   search: '',
+  // ?status=problems opens pre-filtered (the dashboard's "What's next" link).
   status: '',
   route: '',
   audience: '',
@@ -67,6 +70,10 @@ const audienceOptions = [
   { value: 'team', label: 'Team' },
   { value: 'admin', label: 'You' },
 ]
+
+if (typeof route.query.status === 'string' && statusOptions.some(o => o.value === route.query.status)) {
+  filters.status = route.query.status
+}
 
 const activeFilterCount = computed(() => (filters.route ? 1 : 0) + (filters.audience ? 1 : 0))
 function clearSecondary() {

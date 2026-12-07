@@ -146,6 +146,12 @@ POST /v1/auth/access-links/{token}   Public, throttled — {secret, secret_confi
 # Email (see EMAIL-SYSTEM.md)
 POST /v1/webhooks/resend             Public, Svix-signed (RESEND_WEBHOOK_SECRET), 600/min — Resend
                                      delivery reports advance email_logs.status forward-only
+GET  /v1/admin/dashboard/counts      Sanctum (cockpit) — overview figures (cached 60s): quotes, orders,
+                                     inquiries, views, open / overdue invoices (count + RM unpaid),
+                                     deferred_balance_myr
+GET  /v1/admin/dashboard/next        Sanctum (cockpit) — "What's next": {items[{key, group money|sales|
+                                     other, tone danger|warning|info, kind, title, detail, amount_myr,
+                                     date, url}], counts}; most urgent first, not cached
 GET  /v1/admin/emails                Sanctum (cockpit) — email history: ?related_type=&related_id=
                                      or ?email= ; newest first, 25/page (AdminEmailHistory panel);
                                      neither = every email ever sent (/admin/emails) — ?status=

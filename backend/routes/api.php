@@ -211,6 +211,7 @@ Route::middleware([
 
         // Dashboard landing counts — one cached request for the stat tiles.
         Route::get('/dashboard/counts', [DashboardController::class, 'counts'])->name('dashboard.counts');
+        Route::get('/dashboard/next', [DashboardController::class, 'next'])->name('dashboard.next');
 
         // Analytics overview (traffic / engagement) + revenue attribution
         Route::get('/analytics/overview', [AnalyticsController::class, 'overview'])->name('analytics.overview');

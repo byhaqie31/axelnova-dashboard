@@ -90,6 +90,11 @@
   --chart-primary: var(--color-accent);
   --chart-secondary: #D97706;
   --chart-secondary-soft: rgba(217, 119, 6, 0.12);
+  /* A lighter step of --chart-primary, for the money split's "waiting on
+     invoices" segment beside "collected". Validated with the dataviz checker:
+     ΔE 20.5 protan / 21.2 normal against #0071E3 on white; contrast 2.2:1, so it
+     only ever appears with its figures listed beside it. Dark value below. */
+  --chart-primary-tint: #7DB4F2;
 
   /* Silver — neutral metallic fill for secondary actions */
   --color-silver: #E2E2E7;
@@ -248,6 +253,9 @@
   --color-border-strong: rgba(255, 255, 255, 0.16);
 
   --color-accent: #2997FF;
+  /* Deeper, not lighter, on the dark surface: ΔE 18.7 deutan / 19.2 normal
+     against #2997FF on #141B33 (a lighter tint fails the chroma floor). */
+  --chart-primary-tint: #1E5FA6;
   --color-accent-hover: #47A6FF;
   --color-accent-soft: rgba(41, 151, 255, 0.14);
   /* Dark mode: the blue band keeps its colour but the font goes near-black — the
@@ -1041,6 +1049,15 @@ h1 { letter-spacing: -0.045em; }
 
 /* Data table — solid elevated card, themed header band, subtle zebra, accent
    hover. Replaces the old transparent table that blended into the page bg. */
+/* Dashboard card — the /admin home's grid of cards (Overview, What's next,
+   Traffic, Recent inquiries). Same surface as a table card. */
+.dash-card {
+  border: 1px solid var(--color-border);
+  border-radius: 16px;
+  background: var(--color-bg-elevated);
+  box-shadow: var(--shadow-sm);
+  min-width: 0;
+}
 .admin-table-card {
   border: 1px solid var(--color-border);
   border-radius: 16px;

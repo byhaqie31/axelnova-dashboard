@@ -39,7 +39,8 @@ const error = ref('')
 
 const filters = reactive({
   search: '',
-  status: '',
+  // ?status=overdue etc. opens pre-filtered (the dashboard overview links here).
+  status: typeof route.query.status === 'string' ? route.query.status : '',
   type: '',
   order_id: route.query.order_id ? String(route.query.order_id) : '',
   page: 1,
