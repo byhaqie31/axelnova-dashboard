@@ -166,6 +166,7 @@ One `scheduler` container (`php artisan schedule:work`) in every compose file â€
 | Command | When | What |
 |---|---|---|
 | `quotations:expire-overdue` | hourly | Expire sent quotations past validity (the admin list's lazy expiry stays as a safety net) |
+| `search-console:sync` | daily 06:00 | Copy Google Search Console into `search_console_stats`, re-pulling the last 5 days ([ANALYTICS.md](./ANALYTICS.md)); a no-op until it's connected |
 
 ## Commands
 

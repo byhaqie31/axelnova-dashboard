@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // The dashboard's traffic card: views for the last 7 or 30 days, a daily bar
 // strip you can hover (or tap) for each day's count, the top pages, and a
-// link into the analytics page on the same range.
+// link into the (month-by-month) analytics page.
 // Feed: GET /api/v1/admin/analytics/overview?range=7d|30d.
 import { pageLabel } from '~/utils/pageLabel'
 
@@ -54,7 +54,8 @@ const readout = computed(() => {
   return `${day} · ${p.count.toLocaleString()} ${p.count === 1 ? 'view' : 'views'}`
 })
 
-const analyticsLink = computed(() => (range.value === '30d' ? '/admin/analytics?range=30d' : '/admin/analytics'))
+// The analytics page is by month now; it opens on the current one.
+const analyticsLink = '/admin/analytics'
 </script>
 
 <template>

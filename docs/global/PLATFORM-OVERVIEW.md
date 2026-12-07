@@ -371,7 +371,7 @@ A grid of cards (2026-12). **Left:** the **Overview** list — the contracted to
 List with status / search filters and per-post page views. The editor (`new` or an id) is the whole writing flow: title, introduction, ordered section cards (Markdown-backed rich text with optional image URL / pull quote, move up / down, remove), a side rail for cover URL + alt, category, tags, closing CTA, SEO overrides and the slug, plus **Start from template**, **Import Markdown** and a backend-rendered **Preview**. **Publish** gates on completeness; edits to a published post go live on save; **Unpublish** pulls it back. Details + the writing walkthrough in [BLOG.md](./BLOG.md).
 
 ### Analytics — `/admin/analytics`
-**Placeholder (Phase B).** Shows a "not wired up yet" banner and four planned metric cards: Page views, Project likes, Service interest, Quote funnel. The `page_views` and `entity_likes` tables already exist; the tracking endpoints + queries are the next build.
+Month by month, in the AWStats shape (2026-12): month switcher, summary with month-on-month arrows, monthly history (click to open a month), days of the month, weekdays, hours, **Google Search** (searches, pages, countries, devices, Discover — copied nightly from Search Console), pages (views / entries / exits), where visitors come from (once per visit), devices / browsers / systems, countries, visit length, most-liked projects. See [ANALYTICS.md](./ANALYTICS.md).
 
 ### Investors — `/admin/investors`
 **MVP placeholder.** Stat tiles (active investors, deal rooms, pitch views, conversations — all 0/—). A "pitch materials" list (e.g. Roofly: open-landing + copy-link buttons) and an "Investor CRM coming soon" panel. "New investor" button is disabled ("Soon"). No API yet — data is hardcoded.

@@ -59,7 +59,8 @@ axelnova-dashboard/
 
 | Table | Purpose |
 |-------|---------|
-| `page_views` | Append-only public page-view log (hashed IP, path, referrer, UA). Bots dropped on write |
+| `page_views` | Append-only public page-view log (hashed IP, path, referrer, UA; since 2026-12 also `country` from Cloudflare's `CF-IPCountry` and `device` / `browser` / `os` read from the UA). Bots dropped on write. Split into visits (30 quiet minutes) by the monthly report — [ANALYTICS.md](./ANALYTICS.md) |
+| `search_console_stats` | Our copy of Google Search Console, synced nightly: per `date` × `search_type` (web / discover) × `dimension` (total / query / page / country / device) × `key` — clicks, impressions, `position_sum` (position × impressions, for weighted averages). Days are replaced on re-pull. [ANALYTICS.md](./ANALYTICS.md) |
 | `entity_likes` | Anonymous likes per entity (`project` / `service_package`), deduped per browser by `cookie_id` (hashed IP recorded for abuse/analytics) |
 
 ### Payments ledger (see [PAYMENTS-LEDGER.md](./PAYMENTS-LEDGER.md))
@@ -146,6 +147,10 @@ POST /v1/auth/access-links/{token}   Public, throttled — {secret, secret_confi
 # Email (see EMAIL-SYSTEM.md)
 POST /v1/webhooks/resend             Public, Svix-signed (RESEND_WEBHOOK_SECRET), 600/min — Resend
                                      delivery reports advance email_logs.status forward-only
+GET  /v1/admin/analytics/report      Sanctum (cockpit) — one month (?month=Y-m): our counter split into visits +
+                                     Google's figures, months list, sync status (ANALYTICS.md)
+GET  /v1/admin/analytics/history     Sanctum (cockpit) — last 12 months: views, visitors, visits, clicks, impressions
+GET  /v1/admin/analytics/search      Sanctum (cockpit) — one Search Console breakdown (?month&type&dimension&page)
 GET  /v1/admin/dashboard/counts      Sanctum (cockpit) — overview figures (cached 60s): quotes, orders,
                                      inquiries, views, open / overdue invoices (count + RM unpaid),
                                      deferred_balance_myr

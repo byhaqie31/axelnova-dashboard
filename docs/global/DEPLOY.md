@@ -262,6 +262,7 @@ docker compose -f docker-compose.prod.yml up -d --force-recreate
 
 Required values to fill on first setup:
 - **Backend**: `APP_KEY` (`base64:` + base64-encoded 32 random bytes), `DB_PASSWORD`, `MAIL_PASSWORD` (the Hostinger backup route), `RESEND_SMTP_KEY` + `RESEND_WEBHOOK_SECRET` (see [Email (Resend)](#email-resend))
+- **Optional — Google Search Console** for `/admin/analytics`: `GOOGLE_SEARCH_CONSOLE_PROPERTY` + `GOOGLE_SEARCH_CONSOLE_CREDENTIALS` (base64 of a service-account JSON key). Setup and the one-time history import (`php artisan search-console:sync --from=…`): [ANALYTICS.md § Connecting it](./ANALYTICS.md#connecting-it--the-owners-steps). Unset = the Google card shows its setup steps; nothing else is affected
 
 `SANCTUM_STATEFUL_DOMAINS` doesn't need to be set — the Sanctum stateful middleware is route-scoped to admin endpoints only ([backend/routes/api.php](./backend/routes/api.php)). Public POSTs (the quote form) don't trigger CSRF protection.
 

@@ -221,6 +221,13 @@ The `/admin` home is a grid of `.dash-card`s (`main.css`): the **Overview** colu
 - **`Traffic.vue`** — `GET /analytics/overview?range=7d|30d`. Total + unique views, a daily bar strip (one series in `--chart-primary`, no legend; hover or tap a column for that day's count), top 3 pages (`pageLabel()` from `utils/pageLabel.ts`, shared with the analytics page), and one **Open analytics** link (on the same range — the analytics page honours `?range=30d`).
 - **`RecentInquiries.vue`** — Today / 7 days / 30 days, newest six, each opening the inquiry.
 
+### Analytics — `components/admin/analytics/`
+The month-by-month `/admin/analytics` page ([ANALYTICS.md](../global/ANALYTICS.md)). Types and formatting in `utils/analyticsReport.ts` (vitest-covered); page names from `utils/pageLabel.ts`.
+
+- **`BarChart.vue`** — one series (`--chart-primary`, 4px rounded tops, 2px gaps, baseline hairline). Props `points` (`{label, value, detail?}`), `title` (screen readers), `height`, `labelRoom` (labels thin out to fit), `current` (history: the open month stays solid, the rest step back), `selectable` (click a column → `select`). Hover (mouse) or tap (touch) a column for its readout above the plot.
+- **`MeterList.vue`** — name, thin bar, count and share per row (dataviz meter list; one hue). Props `rows` (`{label, value, hint?}`), `unit`, `empty`, `limit`. Keeps the caller's order (visit length stays in bucket order).
+- **`SearchPanel.vue`** — the Google Search card: tabs Searches / Pages / Countries / Devices / Discover, a 25-row table (clicks, impressions, CTR, position — no position for Discover), borderless Prev / Next, "data to … · last copied …", a red line while the last sync failed, and the setup steps while Search Console isn't connected.
+
 ### `components/admin/Pagination.vue`
 A list's footer: a **Per page** pill group (10 / 20 / 50, the `standard-pill` active style) with the range on show ("1–20 of 27"), and **borderless Prev / Next** (label + arrow, a soft `--color-bg-secondary` fill on hover, tertiary text when disabled; 44px tall below `md`). `v-model:page` + `v-model:per-page`, plus `last-page`, `total` and optional `per-page-options`. Hidden when there is nothing to page through or resize. The page sends both to its API (`page`, `per_page`), goes back to page 1 when the size changes, and keeps the size in a cookie (`axn_admin_<list>_per_page`, SSR-safe) with a fallback when the cookie holds a size the API doesn't accept. The API must allow `per_page` `in:10,20,50`. **Live on `/admin/blog`**; the other list pages still use the bordered `btn-pill-ghost` Prev / Next and a fixed page size until they switch over.
 

@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\Api\V1\Admin\ActivityController;
 use App\Http\Controllers\Api\V1\Admin\AnalyticsController;
+use App\Http\Controllers\Api\V1\Admin\AnalyticsReportController;
 use App\Http\Controllers\Api\V1\Admin\AnnouncementsController;
 use App\Http\Controllers\Api\V1\Admin\AuthController;
 use App\Http\Controllers\Api\V1\Admin\BlogPostsController;
@@ -216,6 +217,10 @@ Route::middleware([
         // Analytics overview (traffic / engagement) + revenue attribution
         Route::get('/analytics/overview', [AnalyticsController::class, 'overview'])->name('analytics.overview');
         Route::get('/analytics/attribution', [AnalyticsController::class, 'attribution'])->name('analytics.attribution');
+        // The month-by-month report: our visit counter + Google Search Console (docs/global/ANALYTICS.md).
+        Route::get('/analytics/report', [AnalyticsReportController::class, 'report'])->name('analytics.report');
+        Route::get('/analytics/history', [AnalyticsReportController::class, 'history'])->name('analytics.history');
+        Route::get('/analytics/search', [AnalyticsReportController::class, 'search'])->name('analytics.search');
 
         // Activity feed — the audit trail (founder, per the cockpit group)
         Route::get('/activity', [ActivityController::class, 'index'])->name('activity.index');
