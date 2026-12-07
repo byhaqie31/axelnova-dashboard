@@ -65,6 +65,8 @@ Every email the dashboard sent about a record, newest first, with Resend's deliv
 
 Placed **last in the page's right column**: the quotation sidebar (read view) and, for a draft, the `AdminQuotationBuilder` sidebar via its `#sidebar` slot; the inquiry, client (by address), referral (by address — everything sent to the referrer) and feedback sidebars (above Delete); the invoice page's right column under "Client & order"; and the team-user page's right column under "Personal details". Order and payment pages get it in Phase 3, when order and receipt emails exist.
 
+The full log — every email ever sent, searchable, with status / route / audience filters — is the **`/admin/emails` page** (Workspace › Emails), not this card. It reuses the same row helpers from `utils/emailStatus.ts` (`emailPillKey`, `emailRouteLabel`, `emailRelatedLabel` / `emailRelatedLink` for the "About" link). See [EMAIL-SYSTEM.md § Emails page](../global/EMAIL-SYSTEM.md#emails-page-adminemails).
+
 ### `components/admin/ClientPicker.vue`
 
 Search-and-pick an existing client, or switch to "create a new client" fields.

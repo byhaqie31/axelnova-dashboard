@@ -12,6 +12,9 @@ return [
     // delivery-status webhook (POST /api/v1/webhooks/resend, Svix-signed).
     'resend' => [
         'webhook_secret' => env('RESEND_WEBHOOK_SECRET'),
+        // How long Resend keeps an email (30 days on Free / Pro / Scale). Past
+        // it, resend.com/emails/{id} is gone, so the admin stops linking there.
+        'retention_days' => (int) env('RESEND_RETENTION_DAYS', 30),
     ],
 
     'admin' => [

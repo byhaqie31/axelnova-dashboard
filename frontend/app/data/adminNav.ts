@@ -105,6 +105,8 @@ export const adminNav: NavGroup[] = [
       { to: '/admin/tasks', label: 'Tasks', icon: 'i-lucide-list-todo', matchPrefix: '/admin/tasks' },
       { to: '/admin/announcements', label: 'Announcements', icon: 'i-lucide-radio', matchPrefix: '/admin/announcements' },
       { to: '/admin/activity', label: 'Activity', icon: 'i-lucide-history', matchPrefix: '/admin/activity' },
+      // Every email ever sent, from our own log (Resend keeps only 30 days).
+      { to: '/admin/emails', label: 'Emails', icon: 'i-lucide-mail', matchPrefix: '/admin/emails', roles: ['founder'] },
     ],
   },
 ]

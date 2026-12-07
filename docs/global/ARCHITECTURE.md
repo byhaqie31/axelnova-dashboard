@@ -146,7 +146,9 @@ POST /v1/auth/access-links/{token}   Public, throttled — {secret, secret_confi
 POST /v1/webhooks/resend             Public, Svix-signed (RESEND_WEBHOOK_SECRET), 600/min — Resend
                                      delivery reports advance email_logs.status forward-only
 GET  /v1/admin/emails                Sanctum (cockpit) — email history: ?related_type=&related_id=
-                                     or ?email= ; newest first, 25/page (AdminEmailHistory panel)
+                                     or ?email= ; newest first, 25/page (AdminEmailHistory panel);
+                                     neither = every email ever sent (/admin/emails) — ?status=
+                                     (or problems) &route= &audience= &search=
 POST /v1/admin/team-session          Cockpit — exchanges the admin session for a fresh workspace
                                      token (the admin→team direct sign-in; audited per call)
 

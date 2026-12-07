@@ -14,12 +14,15 @@ How the dashboard sends email, what it sends, how delivery is tracked, and how t
 
  Resend ──webhook──▶ POST /api/v1/webhooks/resend ──▶ verify ──▶ match row ──▶ advance status ──▶ owner alert on problems
  Admin record page ──▶ GET /api/v1/admin/emails ──▶ AdminEmailHistory panel
+ /admin/emails     ──▶ GET /api/v1/admin/emails (no record) ──▶ every email ever sent
 ```
 
 - **Sender:** `no-reply@axelnova.tech`. `axelnova.tech` is the email domain; `axelnovaventures.com` is the website only.
 - **Routes:** Resend over SMTP (`smtp.resend.com:587`) is primary, the Hostinger mailbox SMTP is the automatic backup (`MAIL_MAILER=failover`). Not Resend's HTTP API: `api.resend.com` sits behind Cloudflare, which the VPS can't reliably reach. Dev stays on Mailtrap (`MAIL_MAILER=smtp`); tests use `array`.
 - **Everything is queued.** No email carries a password or passcode — account emails carry a one-time link instead (see [Credential links](#credential-links-phase-2)).
 - **Every send is logged** in `email_logs`; Resend's reports advance its status; the owner is alerted when a client/partner/team email bounces, is marked as spam, or finally fails.
+- **Our log is the history, not Resend.** Resend keeps an email (content included) for **30 days** on Free / Pro / Scale, then it is gone from its dashboard and API. `email_logs` is never pruned, so `/admin/emails` lists every email from the first one; past 30 days only the record remains (recipient, subject, type, status, route, related record), never the body — rebuild a document from its record (quotation / invoice PDFs) instead.
+- **Inbound mail never touches Resend.** The root MX stays on Hostinger, so replies and incoming mail land in the Hostinger mailboxes; Resend's Receiving tab is empty by design.
 
 ## Email catalog
 
@@ -108,7 +111,20 @@ One row per email that left (or definitively failed to leave). Written by the au
 
 ## Admin history panel
 
-`GET /api/v1/admin/emails?related_type=invoice&related_id=12` or `?email=client@…` (founder-only, newest first, 25 a page) feeds `AdminEmailHistory` ([ADMIN-COMPONENTS.md](../frontend/ADMIN-COMPONENTS.md)) — a compact summary card in the right sidebar (latest 3 + a "View all" dialog), placed on the quotation, invoice, inquiry, feedback and team-user pages (by record) and the client and referral pages (by address). `meta.problems` counts bounced / spam / failed sends across every page so the card can warn about an old failure. "View in Resend" opens `https://resend.com/emails/{provider_id}`.
+`GET /api/v1/admin/emails?related_type=invoice&related_id=12` or `?email=client@…` (founder-only, newest first, 25 a page) feeds `AdminEmailHistory` ([ADMIN-COMPONENTS.md](../frontend/ADMIN-COMPONENTS.md)) — a compact summary card in the right sidebar (latest 3 + a "View all" dialog), placed on the quotation, invoice, inquiry, feedback and team-user pages (by record) and the client and referral pages (by address). `meta.problems` counts bounced / spam / failed sends across every page so the card can warn about an old failure. "View in Resend" opens `https://resend.com/emails/{provider_id}` — only for a Resend-routed email younger than Resend's retention (`services.resend.retention_days`, `RESEND_RETENTION_DAYS`, default 30); after that the link would 404, so the resource sends `resend_url: null`.
+
+## Emails page (`/admin/emails`)
+
+Every email the dashboard has sent, from the first one (Workspace › Emails, founder-only). The same endpoint with **no record or address**: newest first, 25 a page, narrowed by
+
+| Param | Values |
+|---|---|
+| `status` | any status, or `problems` (bounced / spam / failed) |
+| `route` | `resend` · `hostinger` |
+| `audience` | `client` · `partner` · `team` · `admin` |
+| `search` | recipient address, name or subject (LIKE wildcards matched literally) |
+
+`meta.routes` (`{resend, hostinger}`) and `meta.problems` count everything matching the search and route / audience filters **before** the status filter, so the split stays put while you flip status pills. `meta.first_sent_at` is when the log begins. Each row carries `related: {type, id}` — the page links it to the record's admin page (`emailRelatedLink()` in `utils/emailStatus.ts`; a partner account or an email a delivery alert is about shows as text). The Resend / Hostinger split is also the quickest way to see that the failover is quietly carrying mail — Resend's own dashboard only counts what went through Resend.
 
 ## Credential links (Phase 2)
 

@@ -19,6 +19,9 @@ export interface EmailLogRow {
   sent_at: string | null
   status_changed_at: string | null
   created_at: string | null
+  /** The record the email is about (EmailLog::RELATED alias + id); null when it has none. */
+  related: { type: string, id: number } | null
+  /** Null for the Hostinger route, and once Resend has dropped the email (30 days). */
   resend_url: string | null
 }
 
@@ -65,4 +68,51 @@ export function formatEmailTime(iso: string | null): string {
   const get = (type: Intl.DateTimeFormatPartTypes) => parts.find(p => p.type === type)?.value ?? ''
 
   return `${get('day')} ${get('month')} ${get('year')}, ${get('hour')}:${get('minute')} ${get('dayPeriod').toLowerCase()}`
+}
+
+// Records with an admin page of their own. The rest (a partner account, an
+// email a delivery alert is about) show as plain text.
+const RELATED_ROUTES: Record<string, string> = {
+  quotation: '/admin/quotations',
+  order: '/admin/orders',
+  invoice: '/admin/invoices',
+  payment: '/admin/payments',
+  inquiry: '/admin/inquiries',
+  feedback: '/admin/feedback',
+  referral: '/admin/referrals',
+  user: '/admin/users',
+}
+
+const RELATED_LABELS: Record<string, string> = {
+  quotation: 'Quotation',
+  order: 'Order',
+  invoice: 'Invoice',
+  payment: 'Payment',
+  inquiry: 'Inquiry',
+  feedback: 'Feedback',
+  referral: 'Referral',
+  user: 'Teammate',
+  external_account: 'Partner account',
+  email_log: 'Email',
+}
+
+/** "Invoice #14" — what the email was about. */
+export function emailRelatedLabel(related: EmailLogRow['related']): string | null {
+  if (!related) return null
+  const name = RELATED_LABELS[related.type] ?? related.type.replace(/_/g, ' ')
+  return `${name} #${related.id}`
+}
+
+/** The admin page for that record, or null when it has none. */
+export function emailRelatedLink(related: EmailLogRow['related']): string | null {
+  if (!related) return null
+  const base = RELATED_ROUTES[related.type]
+  return base ? `${base}/${related.id}` : null
+}
+
+/** "Resend" / "Hostinger backup" — the route column; null for a send that never left. */
+export function emailRouteLabel(route: string | null): string | null {
+  if (route === 'resend') return 'Resend'
+  if (route === 'hostinger') return 'Hostinger backup'
+  return route
 }
