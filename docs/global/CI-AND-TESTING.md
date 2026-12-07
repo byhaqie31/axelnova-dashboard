@@ -93,10 +93,18 @@ single files — after editing them on the host, `docker compose up -d --force-r
 
 ## Dependency audits
 
-- **Backend**: `composer audit` fails CI on any new advisory. Four Laravel 11
-  framework advisories that are only fixed in **Laravel 12** are acknowledged in
-  `composer.json` → `config.audit.ignore`, each with a re-check note. Remove those
-  entries when the L12 upgrade lands. Bump a transitive package on its own
+- **Backend**: `composer audit` fails CI on any new advisory. Laravel 11 framework
+  advisories that are only fixed in **Laravel 12 / 13** are acknowledged in
+  `composer.json` → `config.audit.ignore` — 27 since the 2026-12-07 batch, each with
+  its reason: the feature isn't used here (PostgreSQL, broadcasting, temporary signed
+  URLs, …) or the risk is accepted until the L12 upgrade. Two of the accepted ones
+  are **high** (DoS via a crafted JSON body, and via numeric exponents) and reachable
+  from the throttled public forms, so the L12 upgrade is the next piece of work;
+  remove the entries when it lands. Since Composer 2.10, `composer update
+  laravel/framework` refuses every 11.x release (each carries an L12-only advisory):
+  pass `--no-blocking` for that one targeted update — moving up within 11.x still
+  fixes what 11.x can fix (11.57.2 closed the critical TokenGuard bypass).
+  `composer install` from the lock isn't blocked. Bump a transitive package on its own
   (`composer update symfony/http-foundation symfony/yaml`, 2026-10-21) and run the
   suite afterwards — a patch release can still change behaviour: http-foundation
   7.4.21 made `IpUtils::isPrivateIp()` treat the RFC 5737 documentation ranges as
@@ -107,9 +115,17 @@ single files — after editing them on the host, `docker compose up -d --force-r
   npm itself has no way to acknowledge an advisory, so advisories **with no patched
   release** are allowlisted by GHSA id in
   [frontend/audit-ci.jsonc](../../frontend/audit-ci.jsonc), each with the reason it
-  is acceptable and the condition for removing it. Current entries (2026-10): `braces`
-  and `node-forge` (no fixed version published) and the `simple-git` 3.36 family
-  (dev-only, via `@nuxt/devtools` 3.x; fixed in simple-git 4, which needs devtools 4).
+  is acceptable and the condition for removing it. Current entries (2026-12): the
+  `simple-git` 3.36 family only (dev-only, via `@nuxt/devtools` 3.x; fixed in
+  simple-git 4, which needs devtools 4) — the `braces` and `node-forge` entries went
+  on 2026-12-07 once audit-ci stopped finding them. When the fix exists but sits
+  outside what the parent allows, force it with `overrides` instead of allowlisting:
+  **`tar` is pinned to `^8.0.2`** (2026-12-07; ~20 advisories fixed only in 8.x). Its
+  only path is nuxt → nitropack → `@vercel/nft` → `@mapbox/node-pre-gyp` 2.0.3, the
+  latest release, which caps tar at `^7`. nft only calls node-pre-gyp's `find()`;
+  `tar` is required solely by node-pre-gyp's `install` / `package` / `testpackage`
+  commands, which never run here, so tar is never loaded — the override changes no
+  behaviour. Remove it once node-pre-gyp accepts tar 8.
   audit-ci prints a warning for an allowlisted id it no longer finds — delete the
   entry then. **A fixable advisory is never allowlisted**: bump the one package
   (`npm update <pkg>` for a transitive one), as with vue / shell-quote / seroval /
