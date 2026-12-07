@@ -65,7 +65,7 @@ Every email the dashboard sent about a record, newest first, with Resend's deliv
 
 Placed **last in the page's right column**: the quotation sidebar (read view) and, for a draft, the `AdminQuotationBuilder` sidebar via its `#sidebar` slot; the inquiry, client (by address), referral (by address — everything sent to the referrer) and feedback sidebars (above Delete); the invoice page's right column under "Client & order"; and the team-user page's right column under "Personal details". Order and payment pages get it in Phase 3, when order and receipt emails exist.
 
-The full log — every email ever sent, searchable, with status / route / audience filters — is the **`/admin/emails` page** (Workspace › Emails), not this card. It reuses the same row helpers from `utils/emailStatus.ts` (`emailPillKey`, `emailRouteLabel`, `emailRelatedLabel` / `emailRelatedLink` for the "About" link). See [EMAIL-SYSTEM.md § Emails page](../global/EMAIL-SYSTEM.md#emails-page-adminemails).
+The full log — every email ever sent, searchable, with status / route / audience filters — is the **`/admin/emails` page** (Logs › Emails), not this card. It reuses the same row helpers from `utils/emailStatus.ts` (`emailPillKey`, `emailRouteLabel`, `emailRelatedLabel` / `emailRelatedLink` for the "About" link). See [EMAIL-SYSTEM.md § Emails page](../global/EMAIL-SYSTEM.md#emails-page-adminemails).
 
 ### `components/admin/EmailPreview.vue` — "View email"
 
@@ -186,29 +186,135 @@ where the landing keeps the featured six).
   never breaks. Empty registry → quiet empty state; loading → shimmer skeleton
   (disabled under reduced motion).
 
-### Sidebar "View more" launchpad (`layouts/admin.vue`)
+### Sidebar modules (`layouts/admin.vue` + `components/admin/NavModules.vue`)
 
-The desktop rail is **user-customizable**. **Overview** is `mandatory: true`
-in `data/adminNav.ts` (always in the rail, no pin control); every other group
-carries a pin: pinned groups sit in the rail, unpinned ones live only in the
-launchpad. Data defaults come from `defaultPinned` (omitted = pinned;
-currently **Growth**, **Partners**, and **Workspace** start unpinned — the
-latter two are Task 1's regroup of the former **Business** group, which no
-longer exists); the user's own choices
-are stored in the `axn_admin_nav_pinned` cookie — cookie-backed like the
-other sidebar prefs so it's SSR-resolved with no flash (a DB-backed pref can
-replace the cookie once Phase 0 user profiles land).
+Every nav group in `data/adminNav.ts` is a **module**: one row with its own
+icon (`NavGroup.icon` — Overview `house`, Sales `hand-coins`, Billing
+`credit-card`, Growth `trending-up`, Partners `heart-handshake`, Catalog `store`,
+Workspace `building-2`, Logs `scroll-text`, Pages `square-arrow-out-up-right`) that opens its pages below like a dropdown. **Only one
+module is open at a time** — opening one folds the rest — so the rail always
+fits the viewport: no long scroll, nothing hidden behind a "View more" (the
+old launchpad, pins and the `axn_admin_nav_pinned` / `axn_admin_nav_groups`
+cookies were removed in Dec 2026; leftover cookies are simply ignored).
 
-A **View more** button pinned at the rail's bottom (chevron points right,
-toward the reveal) **transforms the whole bar**: the aside animates wider
-(464px) and the rail list swaps for a launchpad view — *every* group rendered
-as 4-column icon-tile grids with eyebrow labels, all on one surface. Each
-customizable group's header carries a pin toggle (accent = pinned) that
-updates the rail live. Toggling again (or Esc / click-away / navigating)
-restores the rail. Active tile highlighted; the View more button lights up
-when the current route lives in an unpinned group. Works from both expanded
-and collapsed rail states. The mobile drawer is unaffected — it scrolls and
-always lists every group.
+- **Which one is open.** The layout owns a single `openGroup` label (`null` =
+  all folded) for the desktop rail. It starts on
+  the module that holds the current page and moves to it again on every
+  navigation. It's derived from the route, not stored, so SSR renders the same
+  open module the client hydrates — no flash.
+- **Clicking a module** only opens / folds it — it never navigates. Clicking
+  the open one folds it.
+- **Where you are.** The active page carries the accent (accent-soft fill +
+  accent text). Its module gets stronger text and an accent icon; if you fold
+  that module, the module row itself takes the accent-soft fill so the "you
+  are here" cue never disappears.
+- **Pages** sit under a hairline guide line that runs down the centre of the
+  module icon, label-aligned with the module text, no icons (the module icon
+  already says what the group is).
+- **Motion.** The panel animates its height with the `grid-template-rows:
+  0fr → 1fr` trick (0.24s); the chevron turns from right to down. Folded panels
+  stay in the DOM for the animation but are `inert`, so their links leave the
+  tab order. Both transitions are off under reduced motion.
+- **Collapsed rail (68px).** One icon per module. Hovering names it
+  (`.admin-nav-tooltip`); clicking opens a **flyout** beside the rail (UPopover,
+  `.admin-nav-flyout`) with the module name and its pages, icons included. One
+  flyout at a time; it closes on navigation, Esc or a click outside. The module
+  icon holding the current page is accent-filled. The tooltip is bound to a
+  wrapper `<div>`, not the button, so the two triggers don't fight over it, and
+  it's disabled while that module's flyout is open.
+- **Pages** (the last module) holds the other surfaces — Website, Team
+  workspace, Partner sign-in — which used to be pills in the desktop header.
+  Its items carry `external: true` (new tab) or `action: 'team'` (the Team
+  sign-in exchange), show a ↗, and are never "active" (`opensElsewhere()`).
+  Every nav renderer draws items through `components/admin/NavLink.vue`
+  (`<AdminNavLink :item>`), which picks the element: an in-admin `NuxtLink`, a
+  new-tab link, or a button that runs the action.
+- **Phones** don't get the sidebar — see Phone navigation below.
+
+Classes live in `main.css` (`.admin-nav-module`, `.admin-nav-panel*`,
+`.admin-nav-subitem`, `.admin-nav-flyout*`); see UI-STANDARDS.md § 12.9.
+The team sidebar (`layouts/team.vue`, two small groups) keeps the older
+section-label list.
+
+### Phone navigation (`layouts/admin.vue` below `md`, `MobileTabBar`, `MobileSectionPanel`, `pages/admin/more.vue`)
+
+Below `md` the admin works like an installed app (Dec 2026; replaced the
+hamburger drawer). Four parts:
+
+- **Floating bottom bar** (`components/admin/MobileTabBar.vue`). Five tabs:
+  **Dashboard** (`house`, lit on `/admin` only), **three modules** and
+  **More**. The three are picked per device in Settings (below); with no pick
+  they're the modules marked `mobileTab: true` in `data/adminNav.ts` — **Sales,
+  Billing, Growth**, the ones the founder works in most from a phone.
+  `utils/mobileTabs.ts` resolves the pick (vitest-covered): Overview and Pages
+  can't be picked (`noMobileTab`), unknown / hidden labels drop out and empty
+  slots top up from the defaults, so a stale cookie can't break the bar. Icon
+  over label; the active tab takes the accent-soft fill. Each module remembers the
+  last page used in it (full path, filters included, in memory — a reload
+  starts fresh), so its tab brings you back there. The tab you're already on
+  pops back to its list page from a detail page, and just scrolls to the top
+  when you're on that list page. **More** is lit on `/admin/more` and on any
+  page whose module isn't in the bar (Mockups and Announcements included —
+  only the Dashboard itself has its own tab). The bar floats 12px off the
+  edges (or above the home indicator, `env(safe-area-inset-bottom)`), is
+  capped at 520px wide, and sits at z-30 — under every modal, bottom sheet and
+  slide-over.
+- **Header** (phone block of the layout's topbar): logo → Dashboard on the
+  left, the **current module** centred, the light / dark button on the right.
+  There is no profile button — the account lives on More. The page names
+  itself in its own `<h1>`; the header only says which module you're in. On a
+  page from a module outside the bar the logo becomes a **back arrow to More**
+  (not on the Dashboard, which is home). `/admin/more` shows a plain "More".
+- **Section panel** (`components/admin/MobileSectionPanel.vue`). Tapping the
+  module name drops its pages out of the header as one surface with it (the
+  header drops its hairline while open): icon-tile rows, the current page
+  ticked in the accent, a grabber at the bottom. It unrolls with a top-down
+  clip (0.32s exponential ease-out) over a dimmed page and closes on a page
+  tap, the grabber, the dimmed area, Esc or any navigation. It's rendered
+  outside the sticky header, whose backdrop-blur would otherwise contain its
+  fixed layers.
+- **More page** (`/admin/more`). A page search (module names match whole
+  modules; "No page called …" when nothing does), the account card (name,
+  email, Founder) with a **Settings** row under it, every module as a grouped
+  list (uppercase label + rounded list, inset hairlines from the label —
+  Pages last, its rows ending in ↗), **Sign out** (danger) and the live
+  release (`useAppRelease()`, shared with the desktop profile menu). On a
+  desktop the page still works, but the sidebar already covers it.
+
+Classes in `main.css`: `.admin-tabbar` / `.admin-tab` (+ `.admin-tabbar-preview`),
+`.admin-header-icon`, `.admin-section-btn` / `.admin-section-chevron`,
+`.admin-drop*`, `.admin-menu-row*` / `.admin-menu-list` / `.admin-menu-label`,
+`.admin-search`. Pages keep their `pb-24` on phones, which clears the bar;
+`<main>` adds 1rem plus the safe-area inset.
+
+### Settings (`pages/admin/settings.vue`)
+
+`/admin/settings` — preferences **for this device**, reached from the desktop
+profile menu (above Sign out) and the More page's Settings row.
+
+- **Phone bottom bar.** A live preview of the bar (the real `.admin-tabbar`,
+  in the page flow via `.admin-tabbar-preview`) over one §12.2 toggle row-card
+  per module that can be picked (icon tile, module name, its pages as the
+  subtitle). Exactly three: turning one off leaves a dashed "Empty" slot and
+  saves nothing (the bar never drops to two); filling the third slot saves at
+  once. While three are on, the others are disabled until one is turned off.
+  **Reset** returns to the defaults. Saved in the `axn_admin_mobile_tabs`
+  cookie (`composables/useMobileTabs.ts`) like the other admin prefs — so SSR
+  renders the chosen bar with no flash — plus shared state, so the bar updates
+  the moment you pick. Per device on purpose: the bar only shows on a phone.
+- **Install the admin.** The admin has its own web-app manifest,
+  `public/favicon/admin.webmanifest` (name "Axel Nova Admin", short name "AXN
+  Admin", `start_url` and `scope` `/admin`, standalone), which
+  `layouts/admin.vue` links with `key: 'manifest'` so it **replaces** the
+  public site's (`nuxt.config.ts` keys that one the same way) — adding the
+  admin to a home screen opens the admin, not the website. No service worker:
+  nothing is cached offline. `plugins/install-prompt.client.ts` keeps Chrome /
+  Edge / Android's `beforeinstallprompt` on `/admin` pages
+  (`composables/useInstallApp.ts`), so the card shows: "You're using the
+  installed app" when running standalone → an **Install app** button when the
+  browser offers it → the Safari Share › Add to Home Screen steps on an iPhone
+  or iPad → otherwise the browser-menu instructions. Rendered client-side only
+  (`ClientOnly`), since none of that is known on the server.
 
 ### `components/admin/ActiveSwitch.vue`
 Borderless on/off switch (+ "Active" label) for listing rows — the Active switch on `/admin/services` category headers and package rows (UI-STANDARDS §12.18). Props: `on` (the record's `active`), `label` (accessible name — what it shows, e.g. "Websites on the public services page"), `busy` (disables it while a request runs). Emits `toggle` only — the page owns the `PATCH …/active` call, any confirm, the optimistic flip and the revert on failure. Form pages keep the full toggle row-card (§12.2).

@@ -405,6 +405,10 @@ Public marketing routes (`/`, `/about`, `/company`, `/contact`, `/services{,/**}
 /admin/login          Admin auth (+ "Forgot password?" → /admin/forgot)
 /admin/forgot         Founder account recovery — POST /v1/admin/forgot-password (generic response)
 /admin/reset-password One-time reset link landing (?token=) — shared AccessLinkForm
+/admin/more           The phone's More tab — page search, account + Settings, every module and page
+                      (Pages = Website / Team / Partners, new tab), Sign out, live release (works on desktop too)
+/admin/settings       Preferences for this device — the phone bottom bar's three modules (axn_admin_mobile_tabs
+                      cookie) and installing the admin as an app (public/favicon/admin.webmanifest, /admin scope)
 /admin/leads          Lead list (Sanctum-protected)
 /admin/leads/[id]     Lead detail + actions
 /admin/users          Team provisioning — create (marketer|engineer only; founder not creatable from

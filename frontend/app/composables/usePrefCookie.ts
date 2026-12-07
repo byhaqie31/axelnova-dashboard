@@ -1,4 +1,4 @@
-// A persistent UI-preference cookie (sidebar pins, collapsed rail, open groups).
+// A persistent UI-preference cookie (collapsed rail, team sidebar open groups).
 // Cookie rather than localStorage so SSR reads it and the layout renders in its
 // saved state with no flash. A plain useCookie() with no maxAge is a SESSION
 // cookie — the browser drops it on quit and prefs silently reset — so every pref

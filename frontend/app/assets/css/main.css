@@ -1031,6 +1031,393 @@ h1 { letter-spacing: -0.045em; }
   color: var(--color-text-secondary);
 }
 
+/* Admin sidebar modules (components/admin/NavModules.vue — expanded rail +
+   mobile drawer). Each nav group is one module row that opens its pages below
+   like a dropdown, one module at a time. Still one accent in the rail: the
+   active page. The module holding it gets stronger text + an accent icon, and
+   only takes the accent-soft fill while it's folded shut (it then stands in
+   for its hidden page). */
+.admin-nav-module {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  width: 100%;
+  height: 40px;
+  padding: 0 0.875rem;
+  border-radius: 12px;
+  font-size: 14px;
+  font-weight: 500;
+  letter-spacing: -0.01em;
+  color: var(--color-text-secondary);
+  transition: background 0.15s ease, color 0.15s ease;
+}
+.admin-nav-module:hover {
+  background: var(--color-bg-secondary);
+  color: var(--color-text);
+}
+.admin-nav-module[data-open="true"] { color: var(--color-text); }
+.admin-nav-module[data-current="true"] {
+  color: var(--color-text);
+  font-weight: 600;
+}
+.admin-nav-module[data-current="true"] .admin-nav-module-icon { color: var(--color-accent); }
+.admin-nav-module[data-current="true"][data-open="false"] {
+  background: var(--color-accent-soft);
+  color: var(--color-accent);
+}
+.admin-nav-module-chevron {
+  color: var(--color-text-tertiary);
+  transform: rotate(-90deg);
+  transition: transform 0.2s ease;
+}
+.admin-nav-module[data-open="true"] .admin-nav-module-chevron { transform: rotate(0deg); }
+
+/* The drop-open panel: a 0fr → 1fr grid row animates to the list's natural
+   height with no measuring. The clip carries no padding (padding would stop it
+   folding to 0); the list inside holds the spacing and the guide line, which
+   runs down the centre of the module icon above it. */
+.admin-nav-panel {
+  display: grid;
+  grid-template-rows: 0fr;
+  transition: grid-template-rows 0.24s cubic-bezier(0.32, 0.72, 0, 1);
+}
+.admin-nav-panel[data-open="true"] { grid-template-rows: 1fr; }
+.admin-nav-panel-clip {
+  min-height: 0;
+  overflow: hidden;
+}
+.admin-nav-panel-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 2px 0 6px 23px;
+  padding-left: 8px;
+  border-left: 1px solid var(--color-border);
+}
+.admin-nav-subitem {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  width: 100%;
+  height: 36px;
+  padding: 0 0.75rem;
+  border-radius: 10px;
+  font-size: 13.5px;
+  font-weight: 500;
+  letter-spacing: -0.01em;
+  color: var(--color-text-secondary);
+  transition: background 0.15s ease, color 0.15s ease;
+}
+.admin-nav-subitem:hover {
+  background: var(--color-bg-secondary);
+  color: var(--color-text);
+}
+.admin-nav-subitem[data-active="true"] {
+  background: var(--color-accent-soft);
+  color: var(--color-accent);
+  font-weight: 600;
+}
+@media (prefers-reduced-motion: reduce) {
+  .admin-nav-panel,
+  .admin-nav-module-chevron { transition: none; }
+}
+
+/* Collapsed-rail flyout (admin.vue): a module's pages in a UPopover beside its
+   icon. Teleported to <body> like .admin-nav-tooltip, so it carries its own
+   tokened surface. The open module's icon keeps a hover fill while it shows. */
+.admin-nav-item[data-state="open"]:not([data-active="true"]) {
+  background: var(--color-bg-secondary);
+  color: var(--color-text);
+}
+.admin-nav-flyout {
+  min-width: 200px;
+  padding: 6px;
+  border: 1px solid var(--color-border);
+  border-radius: 12px;
+  background: var(--color-bg-elevated);
+  box-shadow: var(--shadow-lg);
+}
+.admin-nav-flyout-title {
+  padding: 6px 10px 6px;
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--color-text-tertiary);
+}
+.admin-nav-flyout-item {
+  display: flex;
+  align-items: center;
+  gap: 0.625rem;
+  width: 100%;
+  height: 36px;
+  padding: 0 0.625rem;
+  border-radius: 8px;
+  font-size: 13.5px;
+  font-weight: 500;
+  letter-spacing: -0.01em;
+  color: var(--color-text-secondary);
+  transition: background 0.15s ease, color 0.15s ease;
+}
+.admin-nav-flyout-item:hover {
+  background: var(--color-bg-secondary);
+  color: var(--color-text);
+}
+.admin-nav-flyout-item[data-active="true"] {
+  background: var(--color-accent-soft);
+  color: var(--color-accent);
+  font-weight: 600;
+}
+
+/* ── The admin on a phone (< md) ─────────────────────────────────────────────
+   layouts/admin.vue + pages/admin/more.vue (ADMIN-COMPONENTS.md § Phone
+   navigation). A floating bottom bar (the three `mobileTab` modules + More),
+   the header's centred section button, the panel that drops out of the
+   header, and the menu rows that panel shares with the More page. Still one
+   accent: the active tab / the current page. */
+
+/* Floating bottom bar. Clears the home indicator (the safe-area inset once the
+   app runs edge to edge, 12px otherwise), capped and centred on wide phones,
+   and sits under every modal and slide-over (z-30; those start at 40). */
+.admin-tabbar {
+  position: fixed;
+  left: 12px;
+  right: 12px;
+  bottom: max(12px, env(safe-area-inset-bottom));
+  z-index: 30;
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  max-width: 520px;
+  margin-inline: auto;
+  padding: 6px;
+  border: 1px solid var(--color-border);
+  border-radius: 28px;
+  background: var(--color-bg-elevated);
+  box-shadow: var(--shadow-md);
+}
+.admin-tab {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  height: 56px;
+  border-radius: 22px;
+  font-size: 11px;
+  font-weight: 500;
+  letter-spacing: -0.005em;
+  color: var(--color-text-secondary);
+  -webkit-tap-highlight-color: transparent;
+  transition: background 0.2s ease, color 0.2s ease, transform 0.12s ease;
+}
+.admin-tab > span {
+  max-width: 100%;
+  padding: 0 2px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.admin-tab:active { transform: scale(0.96); }
+.admin-tab[data-active="true"] {
+  background: var(--color-accent-soft);
+  color: var(--color-accent);
+  font-weight: 600;
+}
+
+/* Settings' live preview of the bar: the same bar, in the page flow, with a
+   dashed placeholder for a slot still to pick. */
+.admin-tabbar-preview {
+  position: static;
+  box-shadow: var(--shadow-sm);
+}
+.admin-tab[data-empty="true"] { color: var(--color-text-tertiary); }
+
+/* Header: logo / back on the left, the section centred, theme on the right. */
+.admin-header-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 12px;
+  color: var(--color-accent);
+  transition: background 0.15s ease;
+}
+.admin-header-icon:hover { background: var(--color-bg-secondary); }
+.admin-section-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 36px;
+  padding: 0 10px 0 14px;
+  border-radius: 9999px;
+  font-size: 17px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  color: var(--color-text);
+  transition: background 0.15s ease;
+}
+.admin-section-btn:hover,
+.admin-section-btn[aria-expanded="true"] { background: var(--color-bg-secondary); }
+.admin-section-chevron {
+  color: var(--color-text-tertiary);
+  transition: rotate 0.25s cubic-bezier(0.16, 1, 0.3, 1);
+}
+.admin-section-btn[aria-expanded="true"] .admin-section-chevron { rotate: 180deg; }
+
+/* The section's pages, dropped out of the header as one surface with it (the
+   header drops its hairline while this is open). */
+.admin-drop {
+  position: fixed;
+  top: 3.5rem;
+  left: 0;
+  right: 0;
+  z-index: 36;
+  padding: 4px 12px 6px;
+  border-radius: 0 0 26px 26px;
+  background: var(--color-bg);
+  box-shadow: var(--shadow-lg);
+}
+.admin-drop .admin-menu-row {
+  padding: 0 10px;
+  border-radius: 14px;
+}
+.admin-drop-grabber {
+  display: block;
+  width: 100%;
+  height: 22px;
+  -webkit-tap-highlight-color: transparent;
+}
+.admin-drop-grabber::after {
+  content: '';
+  display: block;
+  width: 36px;
+  height: 4px;
+  margin: 0 auto;
+  border-radius: 2px;
+  background: var(--color-border-strong);
+}
+.admin-drop-scrim {
+  position: fixed;
+  inset: 3.5rem 0 0;
+  z-index: 35;
+  background: rgba(0, 0, 0, 0.28);
+}
+
+/* Menu rows (the drop panel + the More page): icon tile, label, trailing
+   chevron / tick / arrow. In a .admin-menu-list they get inset hairlines that
+   start where the label does. */
+.admin-menu-row {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 52px;
+  padding: 0 14px;
+  font-size: 15px;
+  font-weight: 500;
+  letter-spacing: -0.01em;
+  text-align: left;
+  color: var(--color-text);
+  transition: background 0.15s ease;
+}
+.admin-menu-row:hover,
+.admin-menu-row:active { background: var(--color-bg-secondary); }
+.admin-menu-row-icon {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  flex: none;
+  border-radius: 9px;
+  background: var(--color-bg-secondary);
+  color: var(--color-text-secondary);
+}
+.admin-menu-row-trail {
+  margin-left: auto;
+  flex: none;
+  color: var(--color-text-tertiary);
+}
+.admin-menu-row[data-active="true"] {
+  color: var(--color-accent);
+  font-weight: 600;
+}
+.admin-menu-row[data-active="true"] .admin-menu-row-icon {
+  background: var(--color-accent-soft);
+  color: var(--color-accent);
+}
+.admin-menu-row[data-active="true"] .admin-menu-row-trail { color: var(--color-accent); }
+.admin-menu-row-danger {
+  justify-content: center;
+  color: var(--color-danger);
+  font-weight: 600;
+}
+.admin-menu-row-danger:hover { background: var(--color-danger-soft); }
+.admin-menu-list {
+  overflow: hidden;
+  border: 1px solid var(--color-border);
+  border-radius: 16px;
+  background: var(--color-bg);
+}
+.admin-menu-list .admin-menu-row + .admin-menu-row::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 56px;
+  right: 0;
+  height: 1px;
+  background: var(--color-border);
+}
+.admin-menu-label {
+  margin: 0 6px 8px;
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--color-text-tertiary);
+}
+
+/* More page search. 16px text so iOS doesn't zoom the page on focus. */
+.admin-search {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 44px;
+  padding: 0 12px;
+  border: 1px solid var(--color-border);
+  border-radius: 12px;
+  background: var(--color-bg);
+  color: var(--color-text-tertiary);
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+.admin-search:focus-within {
+  border-color: var(--color-accent);
+  box-shadow: var(--shadow-glow);
+}
+.admin-search input {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  font-size: 16px;
+  color: var(--color-text);
+  caret-color: var(--color-accent);
+  -webkit-appearance: none;
+  appearance: none;
+}
+.admin-search input::placeholder { color: var(--color-text-tertiary); }
+.admin-search input::-webkit-search-cancel-button { -webkit-appearance: none; }
+
+@media (prefers-reduced-motion: reduce) {
+  .admin-tab,
+  .admin-section-chevron { transition: none; }
+  .admin-tab:active { transform: none; }
+}
+
 /* Collapsed-rail tooltip (admin.vue/team.vue icon rail). Rendered by UTooltip,
    which teleports to <body> — outside the rail's overflow clip — so it carries
    its own tokened surface here instead of inheriting from the sidebar. */

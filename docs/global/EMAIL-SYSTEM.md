@@ -131,7 +131,7 @@ What each email said, captured as it leaves — `EmailLogger::recordSent()` save
 
 ## Emails page (`/admin/emails`)
 
-Every email the dashboard has sent, from the first one (Workspace › Emails, founder-only). The same endpoint with **no record or address**: newest first, 25 a page, narrowed by
+Every email the dashboard has sent, from the first one (Logs › Emails, founder-only). The same endpoint with **no record or address**: newest first, 25 a page, narrowed by
 
 | Param | Values |
 |---|---|

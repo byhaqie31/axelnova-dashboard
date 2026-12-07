@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// Workspace › Announcements (Task 6) — the founder's post/edit surface over
+// Overview › Announcements (Task 6) — the founder's post/edit surface over
 // company notices. Create/edit share one slideover (§12.13, same scoped CSS
 // as /admin/referrals and /admin/tasks); publishing is a toggle row-card
 // (§12.2) whose "on" color is success (visible-to-public semantics), not
