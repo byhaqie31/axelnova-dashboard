@@ -8,13 +8,15 @@ definePageMeta({ layout: 'admin', middleware: 'admin-auth' })
 const { apiFetch } = useAdminAuth()
 const toast = useAdminToast()
 
-interface ListMeta { current_page: number, last_page: number, total: number }
+interface ListMeta { current_page: number, last_page: number, per_page: number, total: number }
 
 const posts = ref<BlogPostAdmin[]>([])
 const meta = ref<ListMeta | null>(null)
 const loading = ref(true)
 const error = ref('')
 const page = ref(1)
+// The "per page" choice sticks across visits (a cookie, so SSR agrees).
+const perPage = useCookie<number>('axn_admin_blog_per_page', { default: () => 20, maxAge: 60 * 60 * 24 * 365 })
 const filters = reactive({ q: '', status: '' })
 
 async function load() {
@@ -25,6 +27,9 @@ async function load() {
     if (filters.q) params.set('q', filters.q)
     if (filters.status) params.set('status', filters.status)
     params.set('page', String(page.value))
+    // A stale or hand-edited cookie falls back to the default instead of a 422.
+    if (![10, 20, 50].includes(Number(perPage.value))) perPage.value = 20
+    params.set('per_page', String(perPage.value))
     const res = await apiFetch<{ data: BlogPostAdmin[], meta: ListMeta }>(`/api/v1/admin/blog/posts?${params}`)
     posts.value = res.data
     meta.value = res.meta
@@ -58,6 +63,10 @@ watch(() => filters.q, () => {
 })
 watch(() => filters.status, () => { page.value = 1; load() })
 watch(page, load)
+watch(perPage, () => {
+  if (page.value !== 1) page.value = 1
+  else load()
+})
 
 const publishedCount = computed(() => posts.value.filter(p => p.status === 'published').length)
 const draftCount = computed(() => posts.value.filter(p => p.status === 'draft').length)
@@ -171,10 +180,11 @@ const statusStyle = (s: BlogPostAdmin['status']) => s === 'published'
       </div>
     </div>
 
-    <div v-if="meta && meta.last_page > 1" class="flex items-center justify-center gap-2 mt-6">
-      <button :disabled="page <= 1" class="btn-pill btn-pill-ghost text-[12px]" @click="page--">← Prev</button>
-      <span class="text-[13px]" style="color: var(--color-text-secondary);">{{ page }} / {{ meta.last_page }}</span>
-      <button :disabled="page >= meta.last_page" class="btn-pill btn-pill-ghost text-[12px]" @click="page++">Next →</button>
-    </div>
+    <AdminPagination
+      v-if="meta"
+      v-model:page="page"
+      v-model:per-page="perPage"
+      :last-page="meta.last_page"
+      :total="meta.total" />
   </div>
 </template>

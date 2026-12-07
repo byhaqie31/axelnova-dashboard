@@ -30,6 +30,8 @@ class BlogPostsController extends Controller
         $request->validate([
             'status' => ['nullable', 'in:draft,published'],
             'q' => ['nullable', 'string', 'max:120'],
+            // The list's "per page" picker (AdminPagination).
+            'per_page' => ['nullable', 'integer', 'in:10,20,50'],
         ]);
 
         $query = BlogPost::query()->orderByDesc('updated_at')->orderByDesc('id');
@@ -41,7 +43,7 @@ class BlogPostsController extends Controller
             $query->where('title', 'like', '%'.$request->string('q')->toString().'%');
         }
 
-        $page = $query->paginate(20);
+        $page = $query->paginate($request->integer('per_page', 20));
 
         // One grouped query for this page's view counts (page_views is keyed by path).
         $paths = $page->getCollection()->map(fn (BlogPost $post) => "/blog/{$post->slug}")->all();

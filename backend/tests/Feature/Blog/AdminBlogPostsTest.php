@@ -152,6 +152,23 @@ class AdminBlogPostsTest extends TestCase
         $this->getJson('/api/v1/admin/blog/posts?q=draft', $headers)->assertOk()->assertJsonCount(1, 'data');
     }
 
+    public function test_index_pages_by_the_chosen_size(): void
+    {
+        $headers = $this->adminHeaders();
+        BlogPost::factory()->count(23)->create();
+
+        // 20 a page by default; the "per page" picker offers 10 / 20 / 50.
+        $this->getJson('/api/v1/admin/blog/posts', $headers)
+            ->assertJsonCount(20, 'data')->assertJsonPath('meta.per_page', 20);
+        $this->getJson('/api/v1/admin/blog/posts?per_page=10&page=3', $headers)
+            ->assertJsonCount(3, 'data')->assertJsonPath('meta.last_page', 3);
+        $this->getJson('/api/v1/admin/blog/posts?per_page=50', $headers)
+            ->assertJsonCount(23, 'data')->assertJsonPath('meta.last_page', 1);
+
+        $this->getJson('/api/v1/admin/blog/posts?per_page=500', $headers)
+            ->assertUnprocessable()->assertJsonValidationErrors(['per_page']);
+    }
+
     public function test_delete_soft_deletes_and_hides_publicly(): void
     {
         $post = BlogPost::factory()->published()->create();

@@ -2,8 +2,9 @@
 // Every email the dashboard has sent, from the first one. Reads our own
 // email log (GET /api/v1/admin/emails with no record or address), which is
 // never pruned: Resend keeps an email for only 30 days, so past that this is
-// the only history. No bodies are stored, so a row is the recipient, subject,
-// status, route and the record it was about.
+// the only history. A row is the recipient, subject, status, route and the
+// record it was about; "View email" opens the saved content (emails sent once
+// content capture went live — AdminEmailPreview).
 import {
   emailPillKey,
   emailRelatedLabel,
@@ -32,6 +33,7 @@ const rows = ref<EmailLogRow[]>([])
 const meta = ref<EmailsMeta | null>(null)
 const loading = ref(true)
 const error = ref('')
+const previewing = ref<EmailLogRow | null>(null)
 
 const filters = reactive({
   search: '',
@@ -128,7 +130,7 @@ function sentLine(row: EmailLogRow): string {
       <h1 class="text-[24px] md:text-[28px] font-bold tracking-tight" style="color: var(--color-text);">Emails</h1>
       <p class="text-[14px] mt-1 max-w-3xl" style="color: var(--color-text-secondary);">
         Every email the dashboard has sent<template v-if="since">, logged since {{ since }}</template>.
-        Resend keeps an email for 30 days; this log keeps the record for good. It holds the recipient, subject, status and what the email was about, but never the content.
+        Resend keeps an email for 30 days; this log keeps it for good — the recipient, subject, status and what it was about, plus the email itself for anything sent once content saving went live.
       </p>
     </div>
 
@@ -184,7 +186,7 @@ function sentLine(row: EmailLogRow): string {
           <thead>
             <tr>
               <th
-                v-for="h in ['Email', 'To', 'Status', 'Route', 'About', 'Sent', '']" :key="h"
+                v-for="h in ['Email', 'To', 'Status', 'Route', 'About', 'Sent', 'Action']" :key="h"
                 class="px-4 py-3 text-[11px] font-semibold uppercase tracking-wider" style="color: var(--color-text-tertiary);">
                 {{ h }}
               </th>
@@ -218,13 +220,25 @@ function sentLine(row: EmailLogRow): string {
               <td class="px-4 py-3.5 text-[12px] whitespace-nowrap" style="color: var(--color-text-secondary);">
                 {{ sentLine(row) }}
               </td>
-              <td class="px-4 py-3.5 text-right">
-                <a
-                  v-if="row.resend_url" :href="row.resend_url" target="_blank" rel="noopener noreferrer"
-                  class="inline-flex items-center gap-1 text-[12px] whitespace-nowrap" style="color: var(--color-accent);">
-                  View in Resend
-                  <UIcon name="i-lucide-external-link" class="size-3.5" />
-                </a>
+              <!-- w-px: the column hugs its links, so they sit right after "Sent". -->
+              <td class="px-4 py-3.5 w-px whitespace-nowrap">
+                <div v-if="row.has_content || row.resend_url" class="flex flex-col items-start gap-1">
+                  <button
+                    v-if="row.has_content" type="button"
+                    class="inline-flex items-center gap-1 text-[12px] font-medium whitespace-nowrap transition-opacity hover:opacity-70"
+                    style="color: var(--color-accent);"
+                    @click="previewing = row">
+                    <UIcon name="i-lucide-mail-open" class="size-3.5" />
+                    View email
+                  </button>
+                  <a
+                    v-if="row.resend_url" :href="row.resend_url" target="_blank" rel="noopener noreferrer"
+                    class="inline-flex items-center gap-1 text-[12px] whitespace-nowrap" style="color: var(--color-text-secondary);">
+                    View in Resend
+                    <UIcon name="i-lucide-external-link" class="size-3.5" />
+                  </a>
+                </div>
+                <span v-else class="text-[12px]" style="color: var(--color-text-tertiary);">—</span>
               </td>
             </tr>
           </tbody>
@@ -254,12 +268,21 @@ function sentLine(row: EmailLogRow): string {
             class="font-medium py-1" style="color: var(--color-accent);">{{ emailRelatedLabel(row.related) }}</NuxtLink>
           <span v-else-if="row.related">{{ emailRelatedLabel(row.related) }}</span>
         </div>
-        <a
-          v-if="row.resend_url" :href="row.resend_url" target="_blank" rel="noopener noreferrer"
-          class="inline-flex items-center gap-1 mt-1 py-1 text-[12px]" style="color: var(--color-accent);">
-          View in Resend
-          <UIcon name="i-lucide-external-link" class="size-3.5" />
-        </a>
+        <div v-if="row.has_content || row.resend_url" class="flex flex-wrap items-center gap-x-4 mt-1">
+          <button
+            v-if="row.has_content" type="button"
+            class="inline-flex items-center gap-1 py-2 text-[12px] font-medium" style="color: var(--color-accent);"
+            @click="previewing = row">
+            <UIcon name="i-lucide-mail-open" class="size-3.5" />
+            View email
+          </button>
+          <a
+            v-if="row.resend_url" :href="row.resend_url" target="_blank" rel="noopener noreferrer"
+            class="inline-flex items-center gap-1 py-2 text-[12px]" style="color: var(--color-text-secondary);">
+            View in Resend
+            <UIcon name="i-lucide-external-link" class="size-3.5" />
+          </a>
+        </div>
       </div>
     </div>
 
@@ -268,5 +291,7 @@ function sentLine(row: EmailLogRow): string {
       <span class="text-[13px]" style="color: var(--color-text-secondary);">{{ filters.page }} / {{ meta.last_page }}</span>
       <button :disabled="filters.page >= meta.last_page" class="btn-pill btn-pill-ghost text-[12px]" @click="filters.page++">Next →</button>
     </div>
+
+    <AdminEmailPreview :row="previewing" @close="previewing = null" />
   </div>
 </template>

@@ -80,7 +80,8 @@ axelnova-dashboard/
 
 | Table | Purpose |
 |-------|---------|
-| `email_logs` | One row per email that left (or finally failed to leave) the dashboard: catalog `type`, `audience`, the record it's about (`related_type` short alias + `related_id`), recipient, subject, `route` (resend / hostinger), forward-only `status` (sent → delayed → delivered → bounced/failed → complained) advanced by the Resend webhook, our `message_id` + Resend's `provider_id`, `triggered_by` user, `alerted_at`. No bodies stored |
+| `email_logs` | One row per email that left (or finally failed to leave) the dashboard: catalog `type`, `audience`, the record it's about (`related_type` short alias + `related_id`), recipient, subject, `route` (resend / hostinger), forward-only `status` (sent → delayed → delivered → bounced/failed → complained) advanced by the Resend webhook, our `message_id` + Resend's `provider_id`, `triggered_by` user, `alerted_at`. The content is in `email_log_bodies` |
+| `email_log_bodies` | What each email said, saved as it left (since 2026-12): compressed `html` / `text`, `attachments` (name, type, size only), `redacted` (a one-time sign-in link was scrubbed). One per `email_logs` row (unique FK, cascade) — see [EMAIL-SYSTEM.md § Saved content](./EMAIL-SYSTEM.md#saved-content-email_log_bodies) |
 | `access_tokens` | One-time set-up / reset links (email Phase 2 — see [EMAIL-SYSTEM.md](./EMAIL-SYSTEM.md#credential-links-phase-2)). `account_type` (`user` \| `external_account`) + `account_id`, `purpose` (`setup` 72h \| `reset` 60 min), `surface` (`team` \| `partner` \| `admin` — which page the link opens; `admin` requires a founder at redeem), unique `token_hash` (SHA-256 — the raw token only ever lives in the email), `expires_at`, `used_at` (claimed atomically, single use). Issuing a link deletes the account's earlier unused link of the same purpose; using one (or deactivating the teammate) deletes all its other unused links. Written only by `App\Services\Auth\AccessLinks` |
 
 ### Team workspace (portal restructure, Task 5/6/7)
@@ -149,6 +150,8 @@ GET  /v1/admin/emails                Sanctum (cockpit) — email history: ?relat
                                      or ?email= ; newest first, 25/page (AdminEmailHistory panel);
                                      neither = every email ever sent (/admin/emails) — ?status=
                                      (or problems) &route= &audience= &search=
+GET  /v1/admin/emails/{id}/content   Sanctum (cockpit) — the saved email {html, text, attachments,
+                                     redacted}; 404 for one sent before content capture
 POST /v1/admin/team-session          Cockpit — exchanges the admin session for a fresh workspace
                                      token (the admin→team direct sign-in; audited per call)
 

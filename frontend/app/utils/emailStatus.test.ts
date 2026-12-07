@@ -2,11 +2,13 @@
 import { describe, expect, it } from 'vitest'
 import {
   emailPillKey,
+  emailPreviewDoc,
   emailRelatedLabel,
   emailRelatedLink,
   emailRouteLabel,
   emailRouteNote,
   formatEmailTime,
+  formatFileSize,
   isEmailProblem,
   triggeredByLabel,
 } from './emailStatus'
@@ -82,5 +84,25 @@ describe('emailRouteLabel', () => {
     expect(emailRouteLabel('resend')).toBe('Resend')
     expect(emailRouteLabel('hostinger')).toBe('Hostinger backup')
     expect(emailRouteLabel(null)).toBeNull()
+  })
+})
+
+describe('emailPreviewDoc', () => {
+  it('opens links in a new tab by adding a base to the head', () => {
+    expect(emailPreviewDoc('<html><head><title>x</title></head><body>hi</body></html>'))
+      .toBe('<html><head><base target="_blank"><title>x</title></head><body>hi</body></html>')
+    expect(emailPreviewDoc('<html><head lang="en"></head></html>')).toContain('<head lang="en"><base target="_blank">')
+  })
+
+  it('prepends the base when there is no head', () => {
+    expect(emailPreviewDoc('<p>hi</p>')).toBe('<base target="_blank"><p>hi</p>')
+  })
+})
+
+describe('formatFileSize', () => {
+  it('picks a readable unit', () => {
+    expect(formatFileSize(512)).toBe('512 B')
+    expect(formatFileSize(186_000)).toBe('182 KB')
+    expect(formatFileSize(2_621_440)).toBe('2.5 MB')
   })
 })

@@ -3,7 +3,8 @@
 // every email the dashboard sent about the record (or, with `email`, to that
 // address): how many, a warning when any bounced / was marked spam / failed,
 // and the latest few with their delivery status. "View all" opens the full,
-// detailed history in a dialog. Feed: GET /api/v1/admin/emails (newest first,
+// detailed history in a dialog, where "View email" opens a saved email's
+// content (AdminEmailPreview). Feed: GET /api/v1/admin/emails (newest first,
 // 25 a page; `meta.problems` counts problems across every page).
 import {
   emailPillKey,
@@ -34,6 +35,8 @@ const problems = ref(0)
 const loading = ref(true)
 const error = ref('')
 const open = ref(false)
+/** The email open in "View email" (over the dialog); null = none. */
+const previewing = ref<EmailLogRow | null>(null)
 
 const query = computed((): Record<string, string> | null => {
   const q: Record<string, string> = {}
@@ -178,12 +181,22 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
                     {{ row.status_detail }}
                   </p>
                 </div>
-                <a
-                  v-if="row.resend_url" :href="row.resend_url" target="_blank" rel="noopener noreferrer"
-                  class="inline-flex items-center gap-1 text-[12px] shrink-0" style="color: var(--color-accent);">
-                  View in Resend
-                  <UIcon name="i-lucide-external-link" class="size-3.5" />
-                </a>
+                <div v-if="row.has_content || row.resend_url" class="flex flex-col items-end gap-1.5 shrink-0">
+                  <button
+                    v-if="row.has_content" type="button"
+                    class="inline-flex items-center gap-1 text-[12px] font-medium transition-opacity hover:opacity-70 max-md:py-1.5"
+                    style="color: var(--color-accent);"
+                    @click="previewing = row">
+                    <UIcon name="i-lucide-mail-open" class="size-3.5" />
+                    View email
+                  </button>
+                  <a
+                    v-if="row.resend_url" :href="row.resend_url" target="_blank" rel="noopener noreferrer"
+                    class="inline-flex items-center gap-1 text-[12px] max-md:py-1.5" style="color: var(--color-text-secondary);">
+                    View in Resend
+                    <UIcon name="i-lucide-external-link" class="size-3.5" />
+                  </a>
+                </div>
               </div>
             </div>
           </div>
@@ -191,6 +204,8 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
       </div>
     </Transition>
   </Teleport>
+
+  <AdminEmailPreview :row="previewing" @close="previewing = null" />
 </template>
 
 <style scoped>

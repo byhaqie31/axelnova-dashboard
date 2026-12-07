@@ -19,6 +19,8 @@ export interface EmailLogRow {
   sent_at: string | null
   status_changed_at: string | null
   created_at: string | null
+  /** Its content was saved (sent once capture went live) — GET /api/v1/admin/emails/{id}/content. */
+  has_content: boolean
   /** The record the email is about (EmailLog::RELATED alias + id); null when it has none. */
   related: { type: string, id: number } | null
   /** Null for the Hostinger route, and once Resend has dropped the email (30 days). */
@@ -68,6 +70,32 @@ export function formatEmailTime(iso: string | null): string {
   const get = (type: Intl.DateTimeFormatPartTypes) => parts.find(p => p.type === type)?.value ?? ''
 
   return `${get('day')} ${get('month')} ${get('year')}, ${get('hour')}:${get('minute')} ${get('dayPeriod').toLowerCase()}`
+}
+
+/** GET /api/v1/admin/emails/{id}/content — what the email said, as it left. */
+export interface EmailContent {
+  id: number
+  html: string | null
+  text: string | null
+  attachments: { name: string, type: string, size: number }[]
+  /** A one-time sign-in link was removed before saving. */
+  redacted: boolean
+}
+
+/**
+ * The saved HTML, ready for a sandboxed iframe's srcdoc: a <base> makes every
+ * link open in a new tab instead of inside the frame.
+ */
+export function emailPreviewDoc(html: string): string {
+  const base = '<base target="_blank">'
+  return /<head[^>]*>/i.test(html) ? html.replace(/<head[^>]*>/i, m => m + base) : base + html
+}
+
+/** "182 KB" — an attachment's size. */
+export function formatFileSize(bytes: number): string {
+  if (bytes < 1024) return `${bytes} B`
+  if (bytes < 1024 * 1024) return `${Math.round(bytes / 1024)} KB`
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`
 }
 
 // Records with an admin page of their own. The rest (a partner account, an
