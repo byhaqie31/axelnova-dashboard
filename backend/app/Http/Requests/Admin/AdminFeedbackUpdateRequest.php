@@ -13,8 +13,10 @@ use Illuminate\Validation\Validator;
  * publishing an incomplete or non-consented review is rejected on every path.
  *
  * Consent switched on here is permission the client gave elsewhere (WhatsApp,
- * a call): it needs the name they approved and a quote, judged on the row as
- * it will be after this save — the request may carry only some fields.
+ * a call): switching it ON needs the name they approved and a quote. The rule
+ * judges what a save CHANGES, not the row as it stands — an older review that
+ * was consented without a quote (the client form allowed it before the quote
+ * became compulsory) still saves; it just can't be published.
  */
 class AdminFeedbackUpdateRequest extends FormRequest
 {
@@ -61,16 +63,25 @@ class AdminFeedbackUpdateRequest extends FormRequest
             /** @var Feedback $feedback */
             $feedback = $this->route('feedback');
             $after = fn (string $key) => $this->exists($key) ? $this->input($key) : $feedback->{$key};
+            $consentAfter = $this->has('publish_consent') ? $this->boolean('publish_consent') : $feedback->publish_consent;
 
-            if (! ($this->has('publish_consent') ? $this->boolean('publish_consent') : $feedback->publish_consent)) {
+            // Switching consent ON: the name they approved + a quote to publish.
+            if ($consentAfter && ! $feedback->publish_consent) {
+                if (blank($after('attribution_name'))) {
+                    $validator->errors()->add('attribution_name', 'Add the name the client approved to publish under (or leave consent off).');
+                }
+                if (blank($after('praise'))) {
+                    $validator->errors()->add('publish_consent', 'This review has no quote, so there’s nothing to publish — leave consent off.');
+                }
+
                 return;
             }
 
-            if (blank($after('attribution_name'))) {
-                $validator->errors()->add('attribution_name', 'Add the name the client approved to publish under (or turn consent off).');
-            }
-            if (blank($after('praise'))) {
-                $validator->errors()->add('publish_consent', 'This review has no quote to publish — turn consent off.');
+            // Consent stays on: the approved name can't be removed (re-sending
+            // an empty name that was never set changes nothing and passes).
+            if ($consentAfter && $this->exists('attribution_name')
+                && blank($this->input('attribution_name')) && filled($feedback->attribution_name)) {
+                $validator->errors()->add('attribution_name', 'A consented review keeps the name the client approved — edit it, or turn consent off.');
             }
         }];
     }

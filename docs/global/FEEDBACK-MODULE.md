@@ -23,9 +23,9 @@ One table — `feedback` (soft-deletes). `ORDERS ||--o| FEEDBACK : "reviewed by"
 | Anchor | `order_id` (unique, nullable), `client_id` | One feedback per order; NULL allowed so admin can log standalone feedback. `client_id` is denormalised for display |
 | Access | `public_token` (48 chars, unique) | The only credential for the public page — `Feedback::mintToken()` (uniqueness-checked `Str::random(48)`) |
 | Snapshot | `name`, `email`, `project_label` | Display copies taken at create time (from the order's client in request mode) |
-| Scores | `overall` (1–5), `rating_design` / `rating_communication` / `rating_delivery` / `rating_value` (1–5), `nps` (0–10) | Only `overall` is required on submit. Accessors: `average_rating` (mean of non-null dimensions, 1dp), `nps_bucket` (`promoter` ≥9 / `passive` 7–8 / `detractor` ≤6) |
-| Text | `praise`, `improve` | "What we got right" / "where to improve", max 2000 chars each |
-| Consent | `publish_consent`, `attribution_name`, `attribution_role` | Consent on ⇒ **attribution name AND `praise` required** on every writer (client form, admin log mode, admin edit) — the wall prints those words under that name, so consent to publish nothing is refused. Role optional |
+| Scores | `overall` (1–5), `rating_design` / `rating_communication` / `rating_delivery` / `rating_value` (1–5), `nps` (0–10) | `overall` is the only required score. Accessors: `average_rating` (mean of non-null dimensions, 1dp), `nps_bucket` (`promoter` ≥9 / `passive` 7–8 / `detractor` ≤6) |
+| Text | `praise`, `improve` | "What we got right" / "where to improve", max 2000 chars each. **`praise` is compulsory** on every client submission and every admin log-mode entry (since 2026-12) — it's the quote the wall prints. `improve` stays optional. Older rows may still have no praise |
+| Consent | `publish_consent`, `attribution_name`, `attribution_role` | Consent on ⇒ **attribution name required** on every writer (client form, admin log mode, admin edit); switching consent on in the admin also needs a quote on the row. Role optional |
 | Lifecycle | `status`, `source`, `featured`, `sort_order` | See below. `source`: `admin` for both admin create modes; `self_serve` is the default reserved for a future public-initiated flow |
 | Audit | `submitted_at`, `reviewed_at`, `published_at` | Submit locks resubmission; first admin open of a pending row stamps `reviewed_at`; first publish stamps `published_at` (kept across archive → republish) |
 
@@ -45,16 +45,21 @@ pending ──→ approved ──→ published
   lists what's missing). Enforced server-side in
   [`Admin\FeedbackController::guardTransition()`](../../backend/app/Http/Controllers/Api/V1/Admin/FeedbackController.php)
   on **both** write paths (`POST /status` and `PUT`) — 422 naming what's
-  missing, plus a `missing` array. `PUT` judges the row **as the save would
-  leave it**, so a published review can't be edited out of shape either
-  (consent off, name cleared): archive it first, then change it.
+  missing, plus a `missing` array. `PUT` judges what the save **changes**,
+  on the row as the save would leave it: publishing needs a complete review,
+  and a review the homepage shows can't be edited off it in place (consent
+  off, name cleared) — archive it first. Legacy published-but-hidden reviews
+  still save, so the missing name can be added.
 - **The admin consent toggle is for permission given elsewhere** (WhatsApp, a
-  call) — never to override a client who left it off. Switching it on needs
-  the name they approved and a quote (validated on the post-save row by
-  `AdminFeedbackUpdateRequest::after()`). Before 2026-12 the toggle needed
-  neither, and three prod reviews were published consented-but-nameless —
-  the wall hid them silently. Such legacy rows show *Hidden from homepage* in
-  the admin list and a warning on their detail page saying what's missing.
+  call) — never to override a client who left it off. Switching it ON needs
+  the name they approved and a quote; a consented review can't lose its name
+  (`AdminFeedbackUpdateRequest::after()`). The rule judges changes only: an
+  older review consented without a quote (allowed before the quote became
+  compulsory) still saves — it just can't be published. Before 2026-12 the
+  toggle needed neither, and three prod reviews were published
+  consented-but-nameless — the wall hid them silently. Such legacy rows show
+  *Hidden from homepage* in the admin list and a warning on their detail page
+  saying what's missing.
 - `published_at` stamps once; archive → republish keeps the original date.
 
 ## Token flow
@@ -74,10 +79,11 @@ pending ──→ approved ──→ published
 3. The client opens `/feedback/{token}` — `layout: false`, `noindex`, in the
    sitemap exclude list. `GET /v1/feedback/{token}` returns only the shell
    (name, project label, already-submitted flag); unknown tokens 404.
-   Turning on *"You may publish my words"* prefills *Publish under this name*
-   with their first name (editable, never overwrites typing), marks *What did
-   we get right?* required, and shows a **live preview** — the exact home-page
-   card (`TestimonialCard`) with their words, name, role and the project label.
+   *What did we get right?* is required on every submission. Turning on *"You
+   may publish my words"* prefills *Publish under this name* with their first
+   name (editable, never overwrites typing) and shows a **live preview** — the
+   exact home-page card (`TestimonialCard`) with their words, name, role and
+   the project label.
 4. `POST /v1/feedback/{token}` writes the scores **once** — a second submit is
    refused 409 (`submitted_at` is the lock). Throttled **5/hour/IP in
    production** (env-aware, own throttle group — mirrors the quote-funnel

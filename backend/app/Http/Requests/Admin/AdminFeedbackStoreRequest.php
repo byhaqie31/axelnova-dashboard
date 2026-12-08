@@ -10,8 +10,9 @@ use Illuminate\Validation\Rule;
  * via the token link; `general` mints an order-less link for anyone (client,
  * prospect, partner — email optional, sent only when present); `log` records
  * feedback the founder already received offline, scores entered directly.
- * Logging consent (permission the client gave on WhatsApp, a call …) needs the
- * same two things the client form demands: the name they approved and a quote.
+ * Like the client form, a logged review always carries the quote (`praise`);
+ * logging consent (permission given on WhatsApp, a call …) also needs the name
+ * they approved.
  */
 class AdminFeedbackStoreRequest extends FormRequest
 {
@@ -51,7 +52,8 @@ class AdminFeedbackStoreRequest extends FormRequest
             'rating_delivery' => ['nullable', 'integer', 'between:1,5'],
             'rating_value' => ['nullable', 'integer', 'between:1,5'],
             'nps' => ['nullable', 'integer', 'between:0,10'],
-            'praise' => [Rule::requiredIf($consents), 'nullable', 'string', 'max:2000'],
+            // Every review carries a quote — same rule as the client form.
+            'praise' => [Rule::requiredIf(fn () => $isLog), 'nullable', 'string', 'max:2000'],
             'improve' => ['nullable', 'string', 'max:2000'],
 
             'publish_consent' => ['boolean'],
@@ -66,7 +68,7 @@ class AdminFeedbackStoreRequest extends FormRequest
     {
         return [
             'attribution_name.required' => 'Add the name the client approved to publish under (or turn consent off).',
-            'praise.required' => 'Add the quote the client agreed to publish (or turn consent off).',
+            'praise.required' => 'Add what the client said went well — every review carries a quote.',
         ];
     }
 }

@@ -78,11 +78,13 @@ watch(() => form.publish_consent, (on) => {
   if (on && !form.attribution_name.trim() && first) form.attribution_name = first
 })
 
-// Consenting means "publish these words under this name" — both must exist,
-// the same rule the server applies (PublicFeedbackRequest).
+// Always required: the overall score and a line on what worked (the quote).
+// Consenting adds the name to publish under — the server's same rule
+// (PublicFeedbackRequest).
 const canSubmit = computed(() =>
   form.overall !== null
-  && (!form.publish_consent || (form.attribution_name.trim().length > 0 && form.praise.trim().length > 0)))
+  && form.praise.trim().length > 0
+  && (!form.publish_consent || form.attribution_name.trim().length > 0))
 
 // Exactly the card the home page wall would render.
 const preview = computed(() => ({
@@ -195,7 +197,7 @@ async function submit() {
             How did we do{{ shell?.name ? `, ${shell.name.split(' ')[0]}` : '' }}?
           </h1>
           <p class="text-[15px]" :style="{ color: 'var(--color-text-secondary)' }">
-            Two minutes, honest answers. Only the overall rating is required.
+            Two minutes, honest answers. Only the overall rating and one line on what worked are required.
           </p>
         </div>
 
@@ -233,12 +235,11 @@ async function submit() {
           <div class="space-y-5">
             <div>
               <label class="text-[13px] font-medium block mb-1.5">
-                What did we get right?
-                <span v-if="form.publish_consent" :style="{ color: 'var(--color-accent)' }">*</span>
+                What did we get right? <span :style="{ color: 'var(--color-accent)' }">*</span>
               </label>
               <textarea
                 v-model="form.praise" rows="3" maxlength="2000" class="contact-input w-full"
-                placeholder="The part of the project that worked best for you…"
+                placeholder="The part of the project that worked best for you — even one line helps…"
                 :style="{ borderColor: 'var(--color-border)', color: 'var(--color-text)', background: 'var(--color-bg)' }"
               />
               <p v-if="errors.praise?.length" class="mt-1 text-[11px]" :style="{ color: 'var(--color-danger)' }">{{ errors.praise[0] }}</p>

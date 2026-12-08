@@ -323,7 +323,7 @@ const actions = computed(() => {
 // completeness rule) — say why and what to do instead of failing silently.
 const hiddenFix = computed(() => {
   const missing = record.value?.wall_blockers ?? []
-  if (missing.includes('praise')) return 'It has no quote to show — archive it, then turn consent off.'
+  if (missing.includes('praise')) return 'It has no quote to show — archive it.'
   if (missing.includes('consent')) return 'Archive it — or switch consent back on if the client agreed.'
   return 'Add the name the client approved below and save — or archive it if they never agreed.'
 })
@@ -592,7 +592,7 @@ onMounted(() => {
         <div class="grid sm:grid-cols-2 gap-4">
           <div>
             <label class="text-[12px] font-medium block mb-1.5" :style="{ color: 'var(--color-text-secondary)' }">
-              What we got right <span v-if="form.publish_consent" :style="{ color: 'var(--color-accent)' }">*</span>
+              What we got right <span :style="{ color: 'var(--color-accent)' }">*</span>
             </label>
             <textarea
               v-model="form.praise" rows="3" maxlength="2000" class="contact-input w-full"

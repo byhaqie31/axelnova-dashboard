@@ -149,11 +149,15 @@ class FeedbackController extends Controller
     {
         $data = $request->validated();
 
-        // The publish guard judges the row as this save would leave it — so a
-        // published review can't be edited out of shape (consent off, name or
-        // quote cleared) either: archive it first. The clone is never saved.
+        // The publish guard judges what this save CHANGES, on the row as the
+        // save would leave it (the clone is never saved): publishing needs a
+        // complete review, and a review the homepage shows can't be edited off
+        // it in place (consent off, name cleared) — archive it first. A legacy
+        // published-but-hidden review still saves, so its name can be added.
         $resulting = (clone $feedback)->fill(Arr::except($data, ['sort_order']));
-        if ($error = $this->guardTransition($resulting, $resulting->status)) {
+        $publishing = $resulting->status === 'published' && $feedback->status !== 'published';
+        $knocksOffWall = $feedback->isOnWall() && $resulting->status === 'published' && ! $resulting->isOnWall();
+        if (($publishing || $knocksOffWall) && ($error = $this->guardTransition($resulting, 'published'))) {
             return $error;
         }
         if (($data['status'] ?? null) === 'published' && $feedback->published_at === null) {
@@ -218,13 +222,10 @@ class FeedbackController extends Controller
         $list = count($needs) > 1
             ? implode(', ', array_slice($needs, 0, -1)).' and '.end($needs)
             : $needs[0];
-        $hint = $feedback->status === 'published' && $feedback->getOriginal('status') === 'published'
-            ? ' Archive it first to change that.'
-            : '';
+        $message = $feedback->getOriginal('status') === 'published'
+            ? "A published review needs {$list} — archive it first to change that."
+            : "Cannot publish: needs {$list}.";
 
-        return response()->json([
-            'message' => "Cannot publish: needs {$list}.{$hint}",
-            'missing' => $missing,
-        ], 422);
+        return response()->json(['message' => $message, 'missing' => $missing], 422);
     }
 }
