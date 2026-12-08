@@ -28,6 +28,27 @@ The PR triggers a build-check workflow first (builds both images to catch Docker
 7. `php artisan queue:restart` (reloads job code in worker)
 8. Health-check `/up`
 9. Prune dangling images
+10. Tag the release — `vX.Y.Z` + a GitHub Release (see [Releases & versioning](#releases--versioning))
+
+## Releases & versioning
+
+Every successful deploy of `main` is one **release**, so the release count is the deploy count. [deploy-ghcr.yml](../../.github/workflows/deploy-ghcr.yml) handles it, nothing to do by hand:
+
+1. **`version` job (first)** runs [.github/scripts/next-version.sh](../../.github/scripts/next-version.sh) on the merged commit's message. PRs are squash-merged with a conventional title, which picks the bump:
+
+   | Merged title | Bump | Example |
+   |---|---|---|
+   | `feat(…): …` | minor | v1.4.2 → v1.5.0 |
+   | `type!: …`, or a body containing `BREAKING CHANGE` | major | v1.4.2 → v2.0.0 |
+   | anything else (`fix`, `chore`, `docs`, `refactor` …) | patch | v1.4.2 → v1.4.3 |
+
+   With no `v*` tag yet, the first release is **v1.0.0**. The release number is the count of `v*` tags plus this one.
+2. **Frontend image** gets it as build args (`APP_VERSION`, `APP_RELEASE`, `APP_COMMIT`) → public runtime config `appVersion` / `appRelease` / `appCommit` (`nuxt.config.ts`). The admin's profile menu shows **"v1.5.0 · release 12"**, linked to that GitHub Release. The image is also tagged `:v1.5.0` in GHCR. A plain `docker build` (PR build-check, local dev) reads `dev`.
+3. **`release` job (last, only after `deploy` succeeds)** runs `gh release create vX.Y.Z --generate-notes`: it tags the commit and publishes a Release whose notes list the merged PRs. A failed deploy tags nothing, so the next run reuses the same version. Releases page: https://github.com/byhaqie31/axelnova-dashboard/releases.
+
+Deploys are serialised (`concurrency: deploy-prod`), so two quick merges can't mint the same version. The legacy manual `deploy.yml` does not tag. The MCP connector has its own contract version (`CONNECTOR_VERSION`, [MCP-CONNECTOR.md](./MCP-CONNECTOR.md)), separate from these releases.
+
+Test the bump rules locally in a throwaway repo, never against this one's tags: `git init /tmp/v && cd /tmp/v && git commit --allow-empty -m x && git tag v1.0.0 && COMMIT_MESSAGE='feat: y' <repo>/.github/scripts/next-version.sh`.
 
 ## Architecture
 
@@ -241,6 +262,7 @@ docker compose -f docker-compose.prod.yml up -d --force-recreate
 
 Required values to fill on first setup:
 - **Backend**: `APP_KEY` (`base64:` + base64-encoded 32 random bytes), `DB_PASSWORD`, `MAIL_PASSWORD` (the Hostinger backup route), `RESEND_SMTP_KEY` + `RESEND_WEBHOOK_SECRET` (see [Email (Resend)](#email-resend))
+- **Optional — Google Search Console** for `/admin/analytics`: `GOOGLE_SEARCH_CONSOLE_PROPERTY` + `GOOGLE_SEARCH_CONSOLE_CREDENTIALS` (base64 of a service-account JSON key). Setup and the one-time history import (`php artisan search-console:sync --from=…`): [ANALYTICS.md § Connecting it](./ANALYTICS.md#connecting-it--the-owners-steps). Unset = the Google card shows its setup steps; nothing else is affected
 
 `SANCTUM_STATEFUL_DOMAINS` doesn't need to be set — the Sanctum stateful middleware is route-scoped to admin endpoints only ([backend/routes/api.php](./backend/routes/api.php)). Public POSTs (the quote form) don't trigger CSRF protection.
 

@@ -73,6 +73,8 @@ export interface LineItem {
  *  it with a status word ("Included" / "Free"). */
 export interface DetailRow {
   title: string;
+  /** a small chrome tag after the title, e.g. the deferred phase's "Deferred" / "Tertunda" */
+  tag?: string;
   detail?: string;
   price?: number;
   /** e.g. "Free", "Included" — rendered in red unless `priceMuted` */
@@ -234,6 +236,9 @@ export interface PaymentPlanPhase {
   label: string;
   pct: number;
   amount: number;
+  /** The deferred balance phase (always the last): tagged "Deferred" / "Tertunda",
+   *  printed with its label as written and no due date. Absent = an ordinary phase. */
+  deferred?: boolean;
 }
 
 /**

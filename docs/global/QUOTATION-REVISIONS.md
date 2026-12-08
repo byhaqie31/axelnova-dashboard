@@ -112,11 +112,13 @@ Numbers are never reused; voided invoices stay in the register marked void. `amo
 
 **Worked example (unit-tested, `ScheduleNettingTest`, and end-to-end in `OrderRevisionMoneyTest`):** P = 2,700, R2 = 40/40/20 of RM 10,800 → S = [4,320, 4,320, 2,160] → adjustment **RM 1,620** ("Deposit top-up, R1 → R2"), then RM 4,320 and RM 2,160 due.
 
+**A deferred balance phase** ([PAYMENTS-LEDGER.md § Deferred balance](./PAYMENTS-LEDGER.md#deferred-balance)) nets like any other phase: a part-paid deferred invoice is voided and its payments count in `P`; when the adjustment lands inside the new deferred phase, the adjustment invoice is issued `deferred` (no due date, takes payments of any amount up to what is left) and carries the deferred balance. YooLead (`DeferredBalanceTest`): P = 4,300 (4 × 500 + 2,300 off the balance), R2 = 5/5/5/5/80 of RM 12,000 → 600 × 4 settled, 1,900 carried into the deferred 9,600 → adjustment **RM 7,700**, deferred.
+
 The result is stored on the order (`orders.schedule_netting`, keyed to the revision) and read by `Order::planView()` — each instalment / phase carries its netting state; the invoice form refuses (and greys out) anything settled or covered by the adjustment.
 
 ### 4.4 Phased lump sum (dynamic split)
 
-A lump sum can be billed **by phase** — any ordered split that adds up to 100%: 40/40/20, 50/50, 20/20/20/20/20 … (`document.phases = [{label, pct}]`, 2–10 phases). Phase 1 is the up-front payment (carried to the order as a fixed `deposit_amount_myr`); each phase is `round(total × pct / 100)` to the ringgit and the **last phase takes the remainder**, so phases always sum to the total. Phases replace deposit + balance; without them a lump sum behaves exactly as before. Rules live in `PaymentPlan` (`normalisePhases`, `phaseAmounts`, `phaseLabel`) and its TS mirror `frontend/app/composables/paymentPlan.ts` — keep the two in sync. Builder: "Bill by phase" on the lump-sum plan, with 50/50, 40/40/20 and 20×5 presets.
+A lump sum can be billed **by phase** — any ordered split that adds up to 100%: 40/40/20, 50/50, 20/20/20/20/20 … (`document.phases = [{label, pct}]`, 2–10 phases). Phase 1 is the up-front payment (carried to the order as a fixed `deposit_amount_myr`); each phase is `round(total × pct / 100)` to the ringgit and the **last phase takes the remainder**, so phases always sum to the total. Phases replace deposit + balance; without them a lump sum behaves exactly as before. Rules live in `PaymentPlan` (`normalisePhases`, `phaseAmounts`, `phaseLabel`) and its TS mirror `frontend/app/composables/paymentPlan.ts` — keep the two in sync. Builder: "Bill by phase" on the lump-sum plan, with 50/50, 40/40/20 and 20×5 presets. The **last** phase may be `deferred: true` — a balance paid off in any amounts, with no due date (one per plan; see [PAYMENTS-LEDGER.md § Deferred balance](./PAYMENTS-LEDGER.md#deferred-balance)).
 
 ---
 
@@ -147,7 +149,7 @@ M Automobile: R1 care included from Nov 2026, nothing paid → R1's period close
 | `get_quotation` | `GET /v1/connector/quotations/{ref}[?revision=N]` | `family`, `current_revision`, `revisions[]` + the working revision's full record (`revision` names it). |
 | `update_draft_quotation` | `PUT /v1/connector/quotations/{ref}` | Edits the family's **draft revision** (one the founder opened with Revise); 422 asking the founder to revise it when there is none. |
 | `list_quotations` | `GET /v1/connector/quotations` | Rows add `display_reference`, `revision_number`, `open_revision`. |
-| `get_order` (v5.1) | `GET /v1/connector/orders/{AXNO or AXNQ}` | **Read-only** money view to confirm the order tallies after the founder accepts: `tally` (agreed total = paid + open invoiced + still to bill; `over_billed_myr`, `overpaid_myr`), the netted plan, every invoice with its status / void reason / revision, payments, Care Plan periods. |
+| `get_order` (v5.1) | `GET /v1/connector/orders/{AXNO or AXNQ}` | **Read-only** money view to confirm the order tallies after the founder accepts: `tally` (agreed total = paid + open invoiced + deferred balance (v6.4) + still to bill; `over_billed_myr`, `overpaid_myr`), the netted plan, every invoice with its status / void reason / revision, payments, Care Plan periods. |
 
 The connector never issues, edits or voids invoices — the supersede does the voiding and the adjustment automatically on accept, and the remaining payments are issued from the order page. `get_order` lets Claude check the result and tell the founder what is left to bill.
 

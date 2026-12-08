@@ -10,7 +10,8 @@ use Tests\TestCase;
 /**
  * GET /api/v1/admin/emails — the per-record "Emails" panel's feed (spec §5.9):
  * filter by a record (related_type + related_id) or by an address, newest
- * first, 25 a page, founder-only.
+ * first, 25 a page, founder-only. With neither it is the /admin/emails page:
+ * every email ever sent, narrowed by status / route / audience / search.
  */
 class AdminEmailLogsTest extends TestCase
 {
@@ -109,10 +110,72 @@ class AdminEmailLogsTest extends TestCase
             ->assertJsonPath('meta.total', 27);
     }
 
-    public function test_it_needs_a_filter(): void
+    public function test_without_a_record_or_address_it_lists_every_email(): void
     {
-        $this->getJson('/api/v1/admin/emails', $this->founder())->assertUnprocessable();
+        $first = $this->log(['created_at' => now()->subMonths(3), 'sent_at' => now()->subMonths(3)]);
+        $this->log(['related_type' => 'quotation', 'related_id' => 1, 'to_email' => 'other@example.com']);
+        $this->log(['related_type' => null, 'related_id' => null, 'audience' => 'admin', 'to_email' => 'owner@example.com']);
+
+        $res = $this->getJson('/api/v1/admin/emails', $this->founder())
+            ->assertOk()
+            ->assertJsonCount(3, 'data')
+            ->assertJsonPath('meta.first_sent_at', $first->created_at->toIso8601String());
+
+        // The last-created row is first; it has no record to link to.
+        $res->assertJsonPath('data.0.related', null)
+            ->assertJsonPath('data.1.related', ['type' => 'quotation', 'id' => 1]);
+    }
+
+    public function test_it_rejects_an_unknown_record_type_or_filter(): void
+    {
         $this->getJson('/api/v1/admin/emails?related_type=spaceship&related_id=1', $this->founder())->assertUnprocessable();
+        $this->getJson('/api/v1/admin/emails?related_type=invoice', $this->founder())->assertUnprocessable();
+        $this->getJson('/api/v1/admin/emails?status=lost', $this->founder())->assertUnprocessable();
+        $this->getJson('/api/v1/admin/emails?route=gmail', $this->founder())->assertUnprocessable();
+    }
+
+    public function test_it_filters_by_status_route_audience_and_search(): void
+    {
+        $this->log(['status' => 'delivered', 'subject' => 'Invoice AXNI-2026-0014']);
+        $this->log(['status' => 'bounced', 'route' => 'hostinger', 'to_name' => 'Aisyah']);
+        $this->log(['status' => 'failed', 'route' => null, 'audience' => 'team', 'to_email' => 'ali@example.com']);
+        $this->log(['status' => 'complained', 'audience' => 'partner']);
+
+        $count = fn (string $query) => count($this->getJson("/api/v1/admin/emails?{$query}", $this->founder())->assertOk()->json('data'));
+
+        $this->assertSame(1, $count('status=delivered'));
+        $this->assertSame(3, $count('status=problems'));
+        $this->assertSame(1, $count('route=hostinger'));
+        $this->assertSame(1, $count('audience=team'));
+        $this->assertSame(1, $count('search=AXNI-2026'));
+        $this->assertSame(1, $count('search=aisyah'));
+        $this->assertSame(1, $count('search=ali@'));
+        // LIKE wildcards are matched literally, not as "anything".
+        $this->assertSame(0, $count('search=%25'));
+    }
+
+    public function test_route_split_and_problems_ignore_the_status_pill(): void
+    {
+        $this->log(['status' => 'delivered']);
+        $this->log(['status' => 'delivered']);
+        $this->log(['status' => 'bounced', 'route' => 'hostinger']);
+        $this->log(['status' => 'failed', 'route' => null]);
+
+        $this->getJson('/api/v1/admin/emails?status=delivered', $this->founder())
+            ->assertOk()
+            ->assertJsonCount(2, 'data')
+            ->assertJsonPath('meta.routes', ['resend' => 2, 'hostinger' => 1])
+            ->assertJsonPath('meta.problems', 2);
+    }
+
+    public function test_it_stops_linking_to_resend_once_resend_has_dropped_the_email(): void
+    {
+        $this->log(['provider_id' => 're_old', 'sent_at' => now()->subDays(31), 'created_at' => now()->subDays(31)]);
+        $this->log(['provider_id' => 're_new', 'sent_at' => now()->subDays(29), 'created_at' => now()->subDays(29)]);
+
+        $this->getJson('/api/v1/admin/emails', $this->founder())
+            ->assertJsonPath('data.0.resend_url', 'https://resend.com/emails/re_new')
+            ->assertJsonPath('data.1.resend_url', null);
     }
 
     public function test_it_is_founder_only(): void

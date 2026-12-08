@@ -48,13 +48,33 @@ The admin surfaces of [QUOTATION-REVISIONS.md](../global/QUOTATION-REVISIONS.md)
 
 `AdminInvoiceForm` gained the `phase`, `care_plan` (a month picker bounded by the separate Care Plan period) and — edit only — `adjustment` types, and greys out anything the netting already settled.
 
+### Deferred balance — `OrderDeferredBalanceCard.vue`, `DeferredTag.vue`
+
+The last phase of a phased lump sum can be a **deferred balance**, paid off in any amounts with no due date ([PAYMENTS-LEDGER.md § Deferred balance](../global/PAYMENTS-LEDGER.md#deferred-balance)).
+
+- **`AdminOrderDeferredBalanceCard`** — on `/admin/orders/[id]` under the Payment card, only when `payment_plan.deferred` is set: the phase label as authored, total / paid / remaining (`PriceTag`), a progress bar, the invoice that takes the payments (`ReferenceCode` + `AdminStatusPill`), every payment against it, and **Settle balance** → `/admin/payments/new?order_id=…&deferred=1`. The record-payment page then targets the deferred balance (its open invoice, or a "Deferred balance — issues the Phase n invoice" option for the first payment), pre-fills what is left and refuses more client-side, as the API does.
+- **`AdminDeferredTag`** — the neutral "Deferred" chip (hourglass), used on the builder's phase row, the plan card, the order's invoice list and the invoices list / detail. Neutral on purpose: a deferred balance is not a warning.
+- Builder (`QuoteTermsDeposit.vue`): each phase row has a *Deferred* pill toggle, enabled on the **last** row only (disabled with a hint elsewhere); the flag is cleared from a row that stops being last.
+- Invoices show a derived **Partially paid** pill (`invoicePillStatus()` in `paymentPlan.ts`, InvoiceResource `payment_state`) for any issued invoice with money recorded — the stored status is still `issued`.
+
 ### `components/admin/EmailHistory.vue` — the "Emails" card
 
 Every email the dashboard sent about a record, newest first, with Resend's delivery status — feed `GET /api/v1/admin/emails` (see [EMAIL-SYSTEM.md](../global/EMAIL-SYSTEM.md)). Props: `related-type` + `related-id` (an `EmailLog::RELATED` alias — `quotation`, `invoice`, `inquiry`, `feedback`, `user`, …) **or** `email` (everything sent to an address), plus an optional `title`.
 
-**A compact summary card for the right sidebar**, never a full-width section: the eyebrow + "N sent", a danger line ("1 email needs attention") whenever any send bounced / was marked spam / failed — counted across **every** page by the feed's `meta.problems`, so an old failure still shows — and the **latest 3** rows (type label in danger colour when it's a problem, `AdminStatusPill` from `utils/emailStatus.ts`, the time). Kept to 3 rows on purpose: the sidebars are sticky, and a long list would push the actions out of reach. **"View all N" / "View details"** opens a dialog (the `confirm-overlay` pattern, 560px, scrolls inside; a bottom sheet below `md`) with the full rows: recipient · time · who triggered it · "via Hostinger backup", the bounce/failure reason, a danger border on problems, and "View in Resend" once Resend's id is known.
+**A compact summary card for the right sidebar**, never a full-width section: the eyebrow + "N sent", a danger line ("1 email needs attention") whenever any send bounced / was marked spam / failed — counted across **every** page by the feed's `meta.problems`, so an old failure still shows — and the **latest 3** rows (type label in danger colour when it's a problem, `AdminStatusPill` from `utils/emailStatus.ts`, the time). Kept to 3 rows on purpose: the sidebars are sticky, and a long list would push the actions out of reach. **"View all N" / "View details"** opens a dialog (the `confirm-overlay` pattern, 560px, scrolls inside; a bottom sheet below `md`) with the full rows: recipient · time · who triggered it · "via Hostinger backup", the bounce/failure reason, a danger border on problems, "View email" when its content was saved (opens `AdminEmailPreview` over the dialog), and "View in Resend" while Resend still has it.
 
 Placed **last in the page's right column**: the quotation sidebar (read view) and, for a draft, the `AdminQuotationBuilder` sidebar via its `#sidebar` slot; the inquiry, client (by address), referral (by address — everything sent to the referrer) and feedback sidebars (above Delete); the invoice page's right column under "Client & order"; and the team-user page's right column under "Personal details". Order and payment pages get it in Phase 3, when order and receipt emails exist.
+
+The full log — every email ever sent, searchable, with status / route / audience filters — is the **`/admin/emails` page** (Logs › Emails), not this card. It reuses the same row helpers from `utils/emailStatus.ts` (`emailPillKey`, `emailRouteLabel`, `emailRelatedLabel` / `emailRelatedLink` for the "About" link). See [EMAIL-SYSTEM.md § Emails page](../global/EMAIL-SYSTEM.md#emails-page-adminemails).
+
+### `components/admin/EmailPreview.vue` — "View email"
+
+What an email said, as it left — feed `GET /api/v1/admin/emails/{id}/content` ([EMAIL-SYSTEM.md § Saved content](../global/EMAIL-SYSTEM.md#saved-content-email_log_bodies)). Prop `row` (an `EmailLogRow`; null = closed), emits `close`. Used by the Emails page and the `EmailHistory` "View all" dialog, for rows with `has_content`.
+
+- **The HTML renders only in a sandboxed `<iframe srcdoc>`** — `sandbox="allow-popups allow-popups-to-escape-sandbox"`, no `allow-scripts` / `allow-same-origin`, so the email can't run code or reach the admin session; `emailPreviewDoc()` adds `<base target="_blank">` so its links open in a new tab. Never `v-html` saved email HTML.
+- Header: type label + `AdminStatusPill`, subject, recipient and time. An **Email / Plain text** pill toggle when both parts exist; a shield note when `redacted` ("The one-time sign-in link was removed before saving…"); the **Attached** list (name + `formatFileSize()`), noting the file isn't kept, with a link to the record to download it again.
+- A `confirm-overlay` dialog (720px, the frame `min(65vh, 720px)` tall) — a bottom sheet below `md`. Escape is caught in the capture phase and stopped, so it closes only the preview, not the "View all" dialog underneath.
+- An email sent before content capture answers 404; the dialog shows the API's plain message.
 
 ### `components/admin/ClientPicker.vue`
 
@@ -89,7 +109,7 @@ pipeline: [DOCUMENT-GENERATION.md](../global/DOCUMENT-GENERATION.md).
 ### Referrals / Inquiries pages
 
 **Inquiries vs Collaborations.** One `inquiries` table, two admin homes split by
-`origin`: Sales pipeline › Inquiries lists quote + contact leads (the API's default
+`origin`: Sales › Inquiries lists quote + contact leads (the API's default
 with no `origin`); Partners › Collaborations lists the /collaborations leads
 (`partner`, `collaboration`). The detail screen is one component,
 `components/admin/InquiryDetail.vue` (`<AdminInquiryDetail :inquiry-id section="sales|collaborations">`),
@@ -166,32 +186,156 @@ where the landing keeps the featured six).
   never breaks. Empty registry → quiet empty state; loading → shimmer skeleton
   (disabled under reduced motion).
 
-### Sidebar "View more" launchpad (`layouts/admin.vue`)
+### Sidebar modules (`layouts/admin.vue` + `components/admin/NavModules.vue`)
 
-The desktop rail is **user-customizable**. **Overview** is `mandatory: true`
-in `data/adminNav.ts` (always in the rail, no pin control); every other group
-carries a pin: pinned groups sit in the rail, unpinned ones live only in the
-launchpad. Data defaults come from `defaultPinned` (omitted = pinned;
-currently **Growth**, **Partners**, and **Workspace** start unpinned — the
-latter two are Task 1's regroup of the former **Business** group, which no
-longer exists); the user's own choices
-are stored in the `axn_admin_nav_pinned` cookie — cookie-backed like the
-other sidebar prefs so it's SSR-resolved with no flash (a DB-backed pref can
-replace the cookie once Phase 0 user profiles land).
+Every nav group in `data/adminNav.ts` is a **module**: one row with its own
+icon (`NavGroup.icon` — Overview `house`, Sales `hand-coins`, Billing
+`credit-card`, Growth `trending-up`, Partners `heart-handshake`, Catalog `store`,
+Workspace `building-2`, Logs `scroll-text`, Pages `square-arrow-out-up-right`) that opens its pages below like a dropdown. **Only one
+module is open at a time** — opening one folds the rest — so the rail always
+fits the viewport: no long scroll, nothing hidden behind a "View more" (the
+old launchpad, pins and the `axn_admin_nav_pinned` / `axn_admin_nav_groups`
+cookies were removed in Dec 2026; leftover cookies are simply ignored).
 
-A **View more** button pinned at the rail's bottom (chevron points right,
-toward the reveal) **transforms the whole bar**: the aside animates wider
-(464px) and the rail list swaps for a launchpad view — *every* group rendered
-as 4-column icon-tile grids with eyebrow labels, all on one surface. Each
-customizable group's header carries a pin toggle (accent = pinned) that
-updates the rail live. Toggling again (or Esc / click-away / navigating)
-restores the rail. Active tile highlighted; the View more button lights up
-when the current route lives in an unpinned group. Works from both expanded
-and collapsed rail states. The mobile drawer is unaffected — it scrolls and
-always lists every group.
+- **Which one is open.** The layout owns a single `openGroup` label (`null` =
+  all folded) for the desktop rail. It starts on
+  the module that holds the current page and moves to it again on every
+  navigation. It's derived from the route, not stored, so SSR renders the same
+  open module the client hydrates — no flash.
+- **Clicking a module** only opens / folds it — it never navigates. Clicking
+  the open one folds it.
+- **Where you are.** The active page carries the accent (accent-soft fill +
+  accent text). Its module gets stronger text and an accent icon; if you fold
+  that module, the module row itself takes the accent-soft fill so the "you
+  are here" cue never disappears.
+- **Pages** sit under a hairline guide line that runs down the centre of the
+  module icon, label-aligned with the module text, no icons (the module icon
+  already says what the group is).
+- **Motion.** The panel animates its height with the `grid-template-rows:
+  0fr → 1fr` trick (0.24s); the chevron turns from right to down. Folded panels
+  stay in the DOM for the animation but are `inert`, so their links leave the
+  tab order. Both transitions are off under reduced motion.
+- **Collapsed rail (68px).** One icon per module. Hovering names it
+  (`.admin-nav-tooltip`); clicking opens a **flyout** beside the rail (UPopover,
+  `.admin-nav-flyout`) with the module name and its pages, icons included. One
+  flyout at a time; it closes on navigation, Esc or a click outside. The module
+  icon holding the current page is accent-filled. The tooltip is bound to a
+  wrapper `<div>`, not the button, so the two triggers don't fight over it, and
+  it's disabled while that module's flyout is open.
+- **Pages** (the last module) holds the other surfaces — Website, Team
+  workspace, Partner sign-in — which used to be pills in the desktop header.
+  Its items carry `external: true` (new tab) or `action: 'team'` (the Team
+  sign-in exchange), show a ↗, and are never "active" (`opensElsewhere()`).
+  Every nav renderer draws items through `components/admin/NavLink.vue`
+  (`<AdminNavLink :item>`), which picks the element: an in-admin `NuxtLink`, a
+  new-tab link, or a button that runs the action.
+- **Phones** don't get the sidebar — see Phone navigation below.
+
+Classes live in `main.css` (`.admin-nav-module`, `.admin-nav-panel*`,
+`.admin-nav-subitem`, `.admin-nav-flyout*`); see UI-STANDARDS.md § 12.9.
+The team sidebar (`layouts/team.vue`, two small groups) keeps the older
+section-label list.
+
+### Phone navigation (`layouts/admin.vue` below `md`, `MobileTabBar`, `MobileSectionPanel`, `pages/admin/more.vue`)
+
+Below `md` the admin works like an installed app (Dec 2026; replaced the
+hamburger drawer). Four parts:
+
+- **Floating bottom bar** (`components/admin/MobileTabBar.vue`). Five tabs:
+  **Dashboard** (`house`, lit on `/admin` only), **three modules** and
+  **More**. The three are picked per device in Settings (below); with no pick
+  they're the modules marked `mobileTab: true` in `data/adminNav.ts` — **Sales,
+  Billing, Growth**, the ones the founder works in most from a phone.
+  `utils/mobileTabs.ts` resolves the pick (vitest-covered): Overview and Pages
+  can't be picked (`noMobileTab`), unknown / hidden labels drop out and empty
+  slots top up from the defaults, so a stale cookie can't break the bar. Icon
+  over label; the active tab takes the accent-soft fill. Each module remembers the
+  last page used in it (full path, filters included, in memory — a reload
+  starts fresh), so its tab brings you back there. The tab you're already on
+  pops back to its list page from a detail page, and just scrolls to the top
+  when you're on that list page. **More** is lit on `/admin/more` and on any
+  page whose module isn't in the bar (Mockups and Announcements included —
+  only the Dashboard itself has its own tab). The bar floats 12px off the
+  edges (or above the home indicator, `env(safe-area-inset-bottom)`), is
+  capped at 520px wide, and sits at z-30 — under every modal, bottom sheet and
+  slide-over.
+- **Header** (phone block of the layout's topbar): logo → Dashboard on the
+  left, the **current module** centred, the light / dark button on the right.
+  There is no profile button — the account lives on More. The page names
+  itself in its own `<h1>`; the header only says which module you're in. On a
+  page from a module outside the bar the logo becomes a **back arrow to More**
+  (not on the Dashboard, which is home). `/admin/more` shows a plain "More".
+- **Section panel** (`components/admin/MobileSectionPanel.vue`). Tapping the
+  module name drops its pages out of the header as one surface with it (the
+  header drops its hairline while open): icon-tile rows, the current page
+  ticked in the accent, a grabber at the bottom. It unrolls with a top-down
+  clip (0.32s exponential ease-out) over a dimmed page and closes on a page
+  tap, the grabber, the dimmed area, Esc or any navigation. It's rendered
+  outside the sticky header, whose backdrop-blur would otherwise contain its
+  fixed layers.
+- **More page** (`/admin/more`). A page search (module names match whole
+  modules; "No page called …" when nothing does), the account card (name,
+  email, Founder) with a **Settings** row under it, every module as a grouped
+  list (uppercase label + rounded list, inset hairlines from the label —
+  Pages last, its rows ending in ↗), **Sign out** (danger) and the live
+  release (`useAppRelease()`, shared with the desktop profile menu). On a
+  desktop the page still works, but the sidebar already covers it.
+
+Classes in `main.css`: `.admin-tabbar` / `.admin-tab` (+ `.admin-tabbar-preview`),
+`.admin-header-icon`, `.admin-section-btn` / `.admin-section-chevron`,
+`.admin-drop*`, `.admin-menu-row*` / `.admin-menu-list` / `.admin-menu-label`,
+`.admin-search`. Pages keep their `pb-24` on phones, which clears the bar;
+`<main>` adds 1rem plus the safe-area inset.
+
+### Settings (`pages/admin/settings.vue`)
+
+`/admin/settings` — preferences **for this device**, reached from the desktop
+profile menu (above Sign out) and the More page's Settings row.
+
+- **Phone bottom bar.** A live preview of the bar (the real `.admin-tabbar`,
+  in the page flow via `.admin-tabbar-preview`) over one §12.2 toggle row-card
+  per module that can be picked (icon tile, module name, its pages as the
+  subtitle). Exactly three: turning one off leaves a dashed "Empty" slot and
+  saves nothing (the bar never drops to two); filling the third slot saves at
+  once. While three are on, the others are disabled until one is turned off.
+  **Reset** returns to the defaults. Saved in the `axn_admin_mobile_tabs`
+  cookie (`composables/useMobileTabs.ts`) like the other admin prefs — so SSR
+  renders the chosen bar with no flash — plus shared state, so the bar updates
+  the moment you pick. Per device on purpose: the bar only shows on a phone.
+- **Install the admin.** The admin has its own web-app manifest,
+  `public/favicon/admin.webmanifest` (name "Axel Nova Admin", short name "AXN
+  Admin", `start_url` and `scope` `/admin`, standalone), which
+  `layouts/admin.vue` links with `key: 'manifest'` so it **replaces** the
+  public site's (`nuxt.config.ts` keys that one the same way) — adding the
+  admin to a home screen opens the admin, not the website. No service worker:
+  nothing is cached offline. `plugins/install-prompt.client.ts` keeps Chrome /
+  Edge / Android's `beforeinstallprompt` on `/admin` pages
+  (`composables/useInstallApp.ts`), so the card shows: "You're using the
+  installed app" when running standalone → an **Install app** button when the
+  browser offers it → the Safari Share › Add to Home Screen steps on an iPhone
+  or iPad → otherwise the browser-menu instructions. Rendered client-side only
+  (`ClientOnly`), since none of that is known on the server.
 
 ### `components/admin/ActiveSwitch.vue`
 Borderless on/off switch (+ "Active" label) for listing rows — the Active switch on `/admin/services` category headers and package rows (UI-STANDARDS §12.18). Props: `on` (the record's `active`), `label` (accessible name — what it shows, e.g. "Websites on the public services page"), `busy` (disables it while a request runs). Emits `toggle` only — the page owns the `PATCH …/active` call, any confirm, the optimistic flip and the revert on failure. Form pages keep the full toggle row-card (§12.2).
+
+### Dashboard — `components/admin/dashboard/`
+The `/admin` home is a grid of `.dash-card`s (`main.css`): the **Overview** column (`lg:col-span-4`, stretched by the grid to the right column's full height so both columns end on one line) beside a right column of **What's next** over **Traffic** + **Recent inquiries**. On a phone What's next comes first (`order-*`). Each card loads on its own; types and sums live in `utils/dashboard.ts` (vitest-covered).
+
+- **`Overview.vue`** — props `counts` (`/dashboard/counts`) and `stats` (`/orders/stats`) from the page. The contracted total, a **thin segmented bar** (no text on it — the rows below carry the figures; 2px surface gaps; "not yet billed" is the empty track), then fold-away **Money** (Collected · Waiting on invoices with an overdue sub-row in danger + icon · Deferred balance · Not yet billed, each with its swatch), **Sales** and **Website** rows — every row a link to its filtered list. Hovering a money row dims the other bar segments. Split maths: `moneySplit()` (not yet billed = pending − open invoices − deferred, never below 0).
+- **`WhatsNext.vue`** — `GET /dashboard/next`. Group pills (All / Money / Sales / Other, with counts; empty groups disabled), 4 cards a page with ‹ › and a refresh button. A card: icon tile tinted by tone (danger / warning / accent — always with the icon and the kind label, never colour alone), kind, title, detail, amount. The whole card links to the record. Empty state: "Nothing waiting on you".
+- **`Traffic.vue`** — `GET /analytics/overview?range=7d|30d`. Total + unique views, a daily bar strip (one series in `--chart-primary`, no legend; hover or tap a column for that day's count), top 3 pages (`pageLabel()` from `utils/pageLabel.ts`, shared with the analytics page), and one **Open analytics** link (on the same range — the analytics page honours `?range=30d`).
+- **`RecentInquiries.vue`** — Today / 7 days / 30 days, newest six, each opening the inquiry.
+
+### Analytics — `components/admin/analytics/`
+The month-by-month `/admin/analytics` page ([ANALYTICS.md](../global/ANALYTICS.md)). Types and formatting in `utils/analyticsReport.ts` (vitest-covered); page names from `utils/pageLabel.ts`.
+
+- **`BarChart.vue`** — one series (`--chart-primary`, 4px rounded tops, 2px gaps, baseline hairline). Props `points` (`{label, value, detail?}`), `title` (screen readers), `height`, `labelRoom` (labels thin out to fit), `current` (history: the open month stays solid, the rest step back), `selectable` (click a column → `select`). Hover (mouse) or tap (touch) a column for its readout above the plot.
+- **`MeterList.vue`** — name, thin bar, count and share per row (dataviz meter list; one hue). Props `rows` (`{label, value, hint?}`), `unit`, `empty`, `limit`. Keeps the caller's order (visit length stays in bucket order).
+- **`SearchPanel.vue`** — the Google Search card: tabs Searches / Pages / Countries / Devices / Discover, a 25-row table (clicks, impressions, CTR, position — no position for Discover), borderless Prev / Next, "data to … · last copied …", a red line while the last sync failed, and the setup steps while Search Console isn't connected.
+
+### `components/admin/Pagination.vue`
+A list's footer: a **Per page** pill group (10 / 20 / 50, the `standard-pill` active style) with the range on show ("1–20 of 27"), and **borderless Prev / Next** (label + arrow, a soft `--color-bg-secondary` fill on hover, tertiary text when disabled; 44px tall below `md`). `v-model:page` + `v-model:per-page`, plus `last-page`, `total` and optional `per-page-options`. Hidden when there is nothing to page through or resize. The page sends both to its API (`page`, `per_page`), goes back to page 1 when the size changes, and keeps the size in a cookie (`axn_admin_<list>_per_page`, SSR-safe) with a fallback when the cookie holds a size the API doesn't accept. The API must allow `per_page` `in:10,20,50`. **Live on `/admin/blog`**; the other list pages still use the bordered `btn-pill-ghost` Prev / Next and a fixed page size until they switch over.
 
 ### `components/admin/CreatableSelect.vue`
 Searchable dropdown over a list of existing names that can also add a new one — the blog editor's **category** (single: `v-model` is a string, `''` = none) and **topics** (`multiple`: `v-model` is a `string[]`, checkbox rows, picked names as removable chips, `max` caps the count and greys out unticked rows). Props: `items` (the existing names), `maxLength` (the search/add input — match the backend field max), `noun` ("topic" → `Add "…"`, `3 / 10 topics`), `placeholder`. Names match **case-insensitively**: typing `cloudflare` when `Cloudflare` exists highlights the existing one instead of offering a duplicate, and a just-added name stays in the list via the model until the post is saved. Keyboard: ↑/↓ move, Enter picks (the exact match, else the Add row), Esc closes, Backspace on an empty search removes the last chip. Same token-styled popover as `AdminSelect`.

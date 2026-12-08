@@ -4,6 +4,7 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Support\Str;
 use InvalidArgumentException;
 
@@ -73,6 +74,12 @@ class EmailLog extends Model
         $class = self::RELATED[$this->related_type] ?? null;
 
         return $class && $this->related_id ? $class::find($this->related_id) : null;
+    }
+
+    /** What the email said — only for emails sent once content capture went live. */
+    public function body(): HasOne
+    {
+        return $this->hasOne(EmailLogBody::class);
     }
 
     public function triggeredBy(): BelongsTo

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { formatMyr } from '~/utils/money'
-import type { InvoiceType } from '~/composables/paymentPlan'
-import { invoiceTypeLabel } from '~/composables/paymentPlan'
+import type { InvoicePaymentState, InvoiceType } from '~/composables/paymentPlan'
+import { invoicePillStatus, invoiceTypeLabel } from '~/composables/paymentPlan'
 
 definePageMeta({ layout: 'admin', middleware: 'admin-auth' })
 
@@ -32,8 +32,11 @@ interface Invoice {
   email: string | null
   type: InvoiceType
   instalment_no: number | null
+  /** Bills the deferred balance phase — no due date, never overdue, any amount up to what is left. */
+  deferred: boolean
   care_period: string | null
   status: 'issued' | 'paid' | 'void'
+  payment_state: InvoicePaymentState
   /** Why a revision voided it ("Superseded by R2"); and the revision it billed. */
   void_reason: string | null
   revision_number?: number | null
@@ -127,7 +130,8 @@ to="/admin/invoices" class="inline-flex items-center gap-2 text-[13px] mb-8 max-
         <div class="min-w-0">
           <div class="flex items-center gap-3 flex-wrap">
             <h1 class="font-mono text-[24px] max-md:text-[22px] font-bold tracking-tight max-md:break-all" style="color: var(--color-text);">{{ invoice.invoice_number }}</h1>
-            <AdminStatusPill :status="invoice.status" />
+            <AdminStatusPill :status="invoicePillStatus(invoice)" />
+            <AdminDeferredTag v-if="invoice.deferred" />
             <span
 v-if="invoice.is_overdue" class="text-[11px] font-semibold px-2 py-0.5 rounded-full"
               :style="{ color: 'var(--color-danger)', background: 'var(--color-danger-soft)' }">Overdue</span>
@@ -206,7 +210,8 @@ class="h-full rounded-full transition-[width] duration-500"
             </div>
             <div>
               <p class="text-[11px] uppercase tracking-wider mb-1" style="color: var(--color-text-tertiary);">Due</p>
-              <p class="text-[13px]" :style="{ color: invoice.is_overdue ? 'var(--color-danger)' : 'var(--color-text)' }">{{ fmtDate(invoice.due_at) }}</p>
+              <p v-if="invoice.deferred" class="text-[13px]" style="color: var(--color-text-secondary);">No due date</p>
+              <p v-else class="text-[13px]" :style="{ color: invoice.is_overdue ? 'var(--color-danger)' : 'var(--color-text)' }">{{ fmtDate(invoice.due_at) }}</p>
             </div>
             <div>
               <p class="text-[11px] uppercase tracking-wider mb-1" style="color: var(--color-text-tertiary);">Paid at</p>

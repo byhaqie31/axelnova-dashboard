@@ -196,7 +196,7 @@ the dated schedule:
 ```
 paymentPlan   { plan, deposit, depositPctLabel, balance, monthly, months, billingDay,
                 firstDate?, lastDate?, includesCarePlan, total, schedule[ {n, date, amount} ],
-                phases[ {n, label, pct, amount} ], carePlanMonthly? }
+                phases[ {n, label, pct, amount, deferred?} ], carePlanMonthly? }
 ```
 
 `paymentPlanHTML` (exported from `template.ts`) renders it as ONE titled
@@ -217,7 +217,7 @@ paymentPlan   { plan, deposit, depositPctLabel, balance, monthly, months, billin
    `Ansuran n` (partner: `Month n` / `Bulan n`), dates per locale
    (`20 Disember 2026`), money `RM 970.00`.
 
-A **phased lump sum** (`phases` non-empty) titles the section `Payment by Phase` / `Bayaran Berperingkat`, its line reads `3 phases · total RM 10,800.00`, and instead of cards it prints a `Payment phases` / `Peringkat bayaran` table — `Phase n` / `Peringkat n`, the founder's label + share (`Semasa demo · 40%`), the amount. A separate Care Plan (`carePlanMonthly`) adds `Care Plan: RM 220.00 per month, billed separately` / `… sebulan, dibil berasingan` under the plan. Phased plans stay inline (no page break).
+A **phased lump sum** (`phases` non-empty) titles the section `Payment by Phase` / `Bayaran Berperingkat`, its line reads `3 phases · total RM 10,800.00`, and instead of cards it prints a `Payment phases` / `Peringkat bayaran` table — `Phase n` / `Peringkat n`, the founder's label + share (`Semasa demo · 40%`), the amount. A separate Care Plan (`carePlanMonthly`) adds `Care Plan: RM 220.00 per month, billed separately` / `… sebulan, dibil berasingan` under the plan. Phased plans stay inline (no page break). A **deferred balance** phase (`deferred: true`, always the last) gets a small `Deferred` / `Tertunda` tag after `Phase n` (`L.plan.phases.deferred`, `.row-tag`); its label prints exactly as written and, like every phase, with no due date. Its invoice has no due date either, so the invoice email drops the "Due" line ([PAYMENTS-LEDGER.md § Deferred balance](./PAYMENTS-LEDGER.md#deferred-balance)).
 
 **Page handling.** Instalment / partner sections open on their own page and never
 split; a lump sum (`.payment-plan.inline`) keeps flowing. Both the modern and legacy

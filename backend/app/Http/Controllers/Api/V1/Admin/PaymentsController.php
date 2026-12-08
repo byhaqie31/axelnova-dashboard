@@ -11,12 +11,14 @@ use App\Models\Invoice;
 use App\Models\Order;
 use App\Models\Payment;
 use App\Services\Payments\PaymentService;
+use App\Services\Quoting\DeferredBalance;
 use App\Services\Quoting\DocumentIssuer;
 use App\Services\Quoting\DocumentMapper;
 use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 
 /**
@@ -71,11 +73,19 @@ class PaymentsController extends Controller
         return new PaymentResource($payment);
     }
 
-    /** Record a manual payment against an order. The observer recomputes caches. */
+    /**
+     * Record a manual payment against an order. The observer recomputes caches.
+     *
+     * `deferred: true` (no invoice_id) pays toward the order's DEFERRED balance:
+     * it lands on the deferred phase's open invoice, and the first such payment
+     * issues that invoice. A payment above what is left on a deferred invoice is
+     * refused (422) — ordinary invoices still accept an over-allocation.
+     */
     public function store(Request $request, Order $order): JsonResponse
     {
         $data = $request->validate([
             'invoice_id' => ['nullable', 'integer', Rule::exists('invoices', 'id')->where('order_id', $order->id)],
+            'deferred' => ['nullable', 'boolean'],
             'amount_myr' => ['required', 'numeric', 'gt:0'],
             'method' => ['required', Rule::enum(PaymentMethod::class)],
             // Required — every ledger row needs a traceable payment reference.
@@ -84,7 +94,21 @@ class PaymentsController extends Controller
             'notes' => ['nullable', 'string', 'max:1000'],
         ]);
 
-        $payment = PaymentService::record($order, $data, $request->user()?->id);
+        // One transaction: a refused deferred payment never leaves a freshly
+        // issued deferred invoice behind.
+        $payment = DB::transaction(function () use ($request, $order, $data) {
+            $amount = round((float) $data['amount_myr'], 2);
+
+            if (! empty($data['deferred']) && empty($data['invoice_id'])) {
+                $order->loadMissing('quotation');
+                $data['invoice_id'] = DeferredBalance::invoiceForPayment($order, $amount)->id;
+            } elseif (! empty($data['invoice_id'])) {
+                DeferredBalance::assertFits(Invoice::whereKey($data['invoice_id'])->lockForUpdate()->firstOrFail(), $amount);
+            }
+            unset($data['deferred']);
+
+            return PaymentService::record($order, $data, $request->user()?->id);
+        });
         $payment->load(['order', 'client', 'invoice', 'refunds', 'receipt']);
 
         return response()->json([
@@ -141,6 +165,10 @@ class PaymentsController extends Controller
 
         $invoice = isset($data['invoice_id']) ? Invoice::find($data['invoice_id']) : null;
         abort_if($invoice && $invoice->status === 'void', 422, 'A void invoice cannot receive allocations.');
+        // The deferred balance never takes more than is left on it.
+        if ($invoice && $payment->invoice_id !== $invoice->id) {
+            DeferredBalance::assertFits($invoice, PaymentService::refundableMyr($payment));
+        }
 
         if ($payment->invoice_id !== $invoice?->id) {
             PaymentService::allocate($payment, $invoice);

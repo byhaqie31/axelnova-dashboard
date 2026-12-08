@@ -8,7 +8,7 @@ class PageView extends Model
 {
     public $timestamps = false;
 
-    protected $fillable = ['path', 'ip_hash', 'user_agent', 'referrer', 'viewed_at'];
+    protected $fillable = ['path', 'ip_hash', 'user_agent', 'referrer', 'country', 'device', 'browser', 'os', 'viewed_at'];
 
     protected function casts(): array
     {

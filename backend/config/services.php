@@ -12,6 +12,19 @@ return [
     // delivery-status webhook (POST /api/v1/webhooks/resend, Svix-signed).
     'resend' => [
         'webhook_secret' => env('RESEND_WEBHOOK_SECRET'),
+        // How long Resend keeps an email (30 days on Free / Pro / Scale). Past
+        // it, resend.com/emails/{id} is gone, so the admin stops linking there.
+        'retention_days' => (int) env('RESEND_RETENTION_DAYS', 30),
+    ],
+
+    // Google Search Console, read by a service account (docs/global/ANALYTICS.md).
+    // property: "sc-domain:axelnovaventures.com" (domain) or "https://…/" (URL prefix).
+    // credentials: the service account's JSON key — the JSON itself, base64 of
+    // it, or a path to the file. Empty = not connected; the Google section says so.
+    'google_search_console' => [
+        'property' => env('GOOGLE_SEARCH_CONSOLE_PROPERTY'),
+        'credentials' => env('GOOGLE_SEARCH_CONSOLE_CREDENTIALS'),
+        'row_limit' => 25000,
     ],
 
     'admin' => [

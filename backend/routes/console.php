@@ -14,3 +14,5 @@ Artisan::command('inspire', function () {
  * (Asia/Kuala_Lumpur). Every task is withoutOverlapping().
  */
 Schedule::command('quotations:expire-overdue')->hourly()->withoutOverlapping();
+// Google Search Console → search_console_stats; re-pulls the last 5 days Google is still revising.
+Schedule::command('search-console:sync')->dailyAt('06:00')->withoutOverlapping();

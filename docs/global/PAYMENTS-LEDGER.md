@@ -130,6 +130,30 @@ preselects the order's only `issued` invoice when exactly one exists.
 
 When a later quotation revision supersedes the accepted one ([QUOTATION-REVISIONS.md](./QUOTATION-REVISIONS.md)), the **same order** moves onto the new terms. Every invoice carries `revision_id` (the revision whose terms it billed); on supersede, unpaid and part-paid `issued` invoices are **voided** (`void_reason`, number kept in the register) — part-paid payments stay on the ledger and count toward paid-to-date — paid ones are untouched, and `care_plan` invoices are left alone. The new schedule is **netted** against paid-to-date (`ScheduleNetting`): settled items need nothing, the first part-covered one gets an **`adjustment`** invoice for the difference, and a paid-to-date above the new total flags the order **overpaid** (credit note by hand). The supersede never writes `amount_paid_myr` — this observer stays the only writer. New invoice types: `adjustment`, `phase` (a phased lump sum), `care_plan` (one month of a separate Care Plan, `care_period`).
 
+## Deferred balance
+
+Some deals have a fixed upfront schedule plus a **deferred balance** the client pays off over time, in any amount, whenever they can. First case: **YooLead.my** (proposal AXN-2026-019) — RM 10,000 build, `lump_sum` phases **5/5/5/5/80**: four RM 500 phases (signing, M2, M4, live) and an RM 8,000 phase *"Baki tertunda, dibayar daripada 30% keuntungan bersih"*. The "30% of net profit" is wording on paper: **the dashboard never calculates anything from profit** — it holds the balance, takes payments of any size and shows what is left.
+
+It is built on the existing phased lump sum ([QUOTATION-REVISIONS.md §4.4](./QUOTATION-REVISIONS.md#44-phased-lump-sum-dynamic-split)), not a new plan type.
+
+| Rule | Where |
+|---|---|
+| **The flag.** `document.phases[n].deferred: true` — `lump_sum` phased plans only, **at most one**, and only the **last** phase. Stored only where true, so every other phase (and every existing quotation) keeps its exact shape; a stray flag elsewhere is dropped on read. Refused with a named 422 by the admin builder and the connector alike. | `PaymentPlan::normalisePhases`, `::deferredPhaseError`, `::deferredPhaseNo` (+ TS mirror `paymentPlan.ts`) |
+| **The invoice.** `invoices.deferred` (migration `2026_12_07_000001`, default `false`). The deferred phase's invoice has **no due date** (`due_at` null on issue and on edit), is **never overdue** and is left out of overdue flags and reminders (`Invoice::isOverdue()`, `scopeOverdue`, `scopeChaseable` — any reminder sweep starts from `chaseable()`). | `DocumentIssuer::issueInvoice` / `updateInvoice`, `Invoice` |
+| **Payments of any amount.** It takes many payments (the ledger already allowed several per invoice) and shows **partially paid**, then **paid** at zero. A payment **above what is left is refused** (422 on `amount_myr`) — when recording it and when moving a payment onto it. Ordinary invoices still accept an over-allocation, as before. | `DeferredBalance::assertFits`, `PaymentsController::store` / `allocate` |
+| **First payment issues it.** `POST /v1/admin/orders/{order}/payments` with `deferred: true` (no `invoice_id`) lands on the deferred phase's open invoice, or — on the first payment — issues it (`phase n`, the amount left) in the same transaction, so a refused payment leaves no invoice behind. | `DeferredBalance::invoiceForPayment` |
+| **Tally.** `deferred_balance_myr` = the deferred phase's unpaid amount, **invoiced or not**: the unpaid part of its live invoice(s), else the phase amount less what a revision's netting covered. Its unpaid part is **not** in `open_invoiced_myr`. `agreed_total = paid_to_date + open_invoiced + deferred_balance + still_to_bill`. | `DeferredBalance::remaining`, connector `OrderController` |
+| **Order status.** Unchanged code: `payment_status` is still `paid` only once paid ≥ total, so the order stays partial (`deposit_paid`) until the deferred balance reaches zero. | `Order::paymentStatus` |
+| **Revisions.** Nets like any other phase. A part-paid deferred invoice is voided on supersede and its payments carry into paid-to-date; when the netting's adjustment lands **inside** the new deferred phase, that adjustment invoice **is** the deferred invoice (`deferred = true`, no due date). | `OrderRevisions::supersede` |
+
+YooLead, end to end (`tests/Feature/Orders/DeferredBalanceTest.php`): four RM 500 payments, then RM 1,500 and RM 800 against the balance → deferred balance **RM 5,700**, tally true, nothing overdue, order still partial. Revised to RM 12,000 on the same split with RM 4,300 paid → 600 × 4 settled, RM 1,900 carried into the deferred RM 9,600, adjustment **RM 7,700** carries the deferred balance.
+
+**Display state.** Every invoice now carries a derived `payment_state` (`unpaid` / `partially_paid` / `paid` / `void`) — the **stored** status is unchanged (`issued` / `paid` / `void`); the admin shows a *Partially paid* pill for an issued invoice with money recorded on it, and the invoices list filters on it (`?status=partially_paid`).
+
+**Admin.** Builder: a *Deferred* toggle on each phase row, enabled on the last row only (disabled with a hint elsewhere). Order page: a **Deferred balance** card (`AdminOrderDeferredBalanceCard`) — label as authored, total / paid / remaining, progress bar, its invoice and payments, and **Settle balance** → `/admin/payments/new?order_id=…&deferred=1` with the remaining amount pre-filled. The plan card tags the phase and links it to *Settle*; the invoice form hides the due date for it. PDF: the phases table tags it *Deferred* / *Tertunda* ([DOCUMENT-GENERATION.md](./DOCUMENT-GENERATION.md)). Connector: [MCP-CONNECTOR.md § v6.4](./MCP-CONNECTOR.md).
+
+Out of scope: any percentage or profit calculation, monthly statements, a partner share after the balance is paid, automatic billing of the deferred balance.
+
 ## Out of scope (by design)
 
 MyInvois / LHDN e-invoicing (invoice-side, separate), multi-currency (MYR only), installment scheduling, dunning/reminders.

@@ -5,7 +5,7 @@ type StatusKey =
   | 'qualified' | 'converted'
   | 'reviewing' | 'quoted' | 'archived'
   | 'draft' | 'sent' | 'declined' | 'expired'
-  | 'issued' | 'paid' | 'void'
+  | 'issued' | 'partially_paid' | 'paid' | 'void'
   | 'succeeded' | 'refunded' | 'failed'
   | 'superseded' | 'discarded'
   | 'email_delivered' | 'delayed' | 'bounced' | 'complained'
@@ -42,6 +42,8 @@ const statusLabels: Record<StatusKey, string> = {
   declined: 'Declined',
   expired: 'Expired',
   issued: 'Issued',
+  // Display-only (invoice payment_state): issued with money recorded on it.
+  partially_paid: 'Partially paid',
   paid: 'Paid',
   void: 'Void',
   succeeded: 'Succeeded',

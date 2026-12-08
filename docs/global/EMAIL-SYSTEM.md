@@ -14,12 +14,15 @@ How the dashboard sends email, what it sends, how delivery is tracked, and how t
 
  Resend ──webhook──▶ POST /api/v1/webhooks/resend ──▶ verify ──▶ match row ──▶ advance status ──▶ owner alert on problems
  Admin record page ──▶ GET /api/v1/admin/emails ──▶ AdminEmailHistory panel
+ /admin/emails     ──▶ GET /api/v1/admin/emails (no record) ──▶ every email ever sent
 ```
 
 - **Sender:** `no-reply@axelnova.tech`. `axelnova.tech` is the email domain; `axelnovaventures.com` is the website only.
 - **Routes:** Resend over SMTP (`smtp.resend.com:587`) is primary, the Hostinger mailbox SMTP is the automatic backup (`MAIL_MAILER=failover`). Not Resend's HTTP API: `api.resend.com` sits behind Cloudflare, which the VPS can't reliably reach. Dev stays on Mailtrap (`MAIL_MAILER=smtp`); tests use `array`.
 - **Everything is queued.** No email carries a password or passcode — account emails carry a one-time link instead (see [Credential links](#credential-links-phase-2)).
 - **Every send is logged** in `email_logs`; Resend's reports advance its status; the owner is alerted when a client/partner/team email bounces, is marked as spam, or finally fails.
+- **Our log is the history, not Resend.** Resend keeps an email (content included) for **30 days** on Free / Pro / Scale, then it is gone from its dashboard and API. `email_logs` is never pruned, so `/admin/emails` lists every email from the first one; and since 2026-12 the email itself is saved as it leaves ([Saved content](#saved-content-email_log_bodies)), so "View email" works long after Resend has dropped it. Emails sent before that keep only their record (recipient, subject, type, status, route, related record).
+- **Inbound mail never touches Resend.** The root MX stays on Hostinger, so replies and incoming mail land in the Hostinger mailboxes; Resend's Receiving tab is empty by design.
 
 ## Email catalog
 
@@ -61,6 +64,8 @@ The single list lives in [`EmailCatalog`](../../backend/app/Support/Mail/EmailCa
 | 31 | `quotation.expired_alert` | `emails.admin.quote-expired` | admin | Quote expired without a reply (scheduled) | Quotation | Phase 5 |
 | 32 | `admin.account_recovery` | `emails.admin.account-recovery` | admin | "Forgot password?" on `/admin/login` — reset link (60 min) | User | Live |
 
+> **Deferred balance invoices are never chased.** The deferred balance phase's invoice has no due date and is never overdue ([PAYMENTS-LEDGER.md § Deferred balance](./PAYMENTS-LEDGER.md#deferred-balance)). When the Phase 5 due-soon / overdue sweeps are built, select from `Invoice::chaseable()` (issued, dated, not deferred) — never a bare `status = issued`. `InvoiceMail` already drops the "Due" line when `due_at` is null.
+
 Tooling mails outside the catalog: `PreviewMail` (`mail:preview`) and `TestMail` (`mail:test`) — the log files them under their class name.
 
 ## Templates
@@ -80,7 +85,7 @@ One row per email that left (or definitively failed to leave). Written by the au
 |---|---|
 | `type`, `audience` | Catalog type and audience (client · partner · team · admin) |
 | `related_type`, `related_id` | Short alias (`EmailLog::RELATED`: quotation, invoice, inquiry, …) + id — not a global morph map |
-| `to_email`, `to_name`, `subject` | As sent. No bodies are stored — Resend keeps content |
+| `to_email`, `to_name`, `subject` | As sent. The content lives in `email_log_bodies` (below) |
 | `route` | `resend` / `hostinger` (or the mailer name in dev/tests); null for `failed` |
 | `status`, `status_detail` | See below; the detail holds the bounce/failure reason |
 | `message_id` | The `<uuid@axelnova.tech>` Message-ID we stamp on every email |
@@ -89,6 +94,22 @@ One row per email that left (or definitively failed to leave). Written by the au
 | `sent_at`, `status_changed_at`, `alerted_at` | |
 
 **Statuses move forward only:** `sent` 0 → `delayed` 1 → `delivered` 2 → `bounced` / `failed` 3 → `complained` 4. A report with an equal or lower rank changes nothing, so late or repeated reports are harmless.
+
+## Saved content (`email_log_bodies`)
+
+What each email said, captured as it leaves — `EmailLogger::recordSent()` saves it right after the log row, from the same Symfony message that went on the wire. One row per `email_logs` row ([`EmailLogBody`](../../backend/app/Models/EmailLogBody.php)), kept in its own table so the log list never loads bodies. Live since 2026-12; emails sent earlier have no row (`has_content: false`), and there is no backfill — Resend's copies are out of reach from the VPS and gone after 30 days anyway.
+
+| Column | Meaning |
+|---|---|
+| `html`, `text` | The email's HTML and plain-text parts, deflated + base64 ([`CompressedText`](../../backend/app/Casts/CompressedText.php) cast). A part over 2 MB raw isn't kept (none of ours comes close) |
+| `attachments` | `[{name, type, size}]` only — the files aren't kept; quotation / invoice PDFs rebuild exactly from their (frozen) records |
+| `redacted` | A one-time sign-in link was scrubbed before saving |
+
+- **One-time sign-in links never reach the database.** [`EmailBodyRedactor`](../../backend/app/Services/Mail/EmailBodyRedactor.php) replaces every `token` query parameter with `token=removed` in both parts before saving — the set-up and reset links from `AccessLinks` (team, partner, founder), and any future link of that shape. The recipient's own email is untouched. This keeps the Phase 2 rule that nobody at Axel Nova can see or use a teammate's link. Client document links (`/documents/{token}/pdf`) and feedback links (`/feedback/{token}`) carry path tokens the admin already shows, and are kept.
+- **Saving never blocks a send.** A failure to save the content is reported, and the log row still stands.
+- **Reading it:** `GET /api/v1/admin/emails/{id}/content` (founder-only) → `{id, html, text, attachments, redacted}`; 404 with a plain message for an email sent before capture. The admin shows it in `AdminEmailPreview` ([ADMIN-COMPONENTS.md](../frontend/ADMIN-COMPONENTS.md)) — a **sandboxed iframe** (`sandbox="allow-popups allow-popups-to-escape-sandbox"`: no scripts, an opaque origin that can't reach the admin's session, links open in a new tab), a plain-text tab, the attachment list and the "link removed" note. Never render saved email HTML any other way (`v-html` would run it with the admin's privileges).
+- **Kept forever**, like the log. No cleanup job yet; add one to `routes/console.php` if retention ever needs a limit.
+- Outgoing only — incoming mail stays in the Hostinger mailboxes.
 
 ## Resend webhook
 
@@ -106,7 +127,20 @@ One row per email that left (or definitively failed to leave). Written by the au
 
 ## Admin history panel
 
-`GET /api/v1/admin/emails?related_type=invoice&related_id=12` or `?email=client@…` (founder-only, newest first, 25 a page) feeds `AdminEmailHistory` ([ADMIN-COMPONENTS.md](../frontend/ADMIN-COMPONENTS.md)) — a compact summary card in the right sidebar (latest 3 + a "View all" dialog), placed on the quotation, invoice, inquiry, feedback and team-user pages (by record) and the client and referral pages (by address). `meta.problems` counts bounced / spam / failed sends across every page so the card can warn about an old failure. "View in Resend" opens `https://resend.com/emails/{provider_id}`.
+`GET /api/v1/admin/emails?related_type=invoice&related_id=12` or `?email=client@…` (founder-only, newest first, 25 a page) feeds `AdminEmailHistory` ([ADMIN-COMPONENTS.md](../frontend/ADMIN-COMPONENTS.md)) — a compact summary card in the right sidebar (latest 3 + a "View all" dialog), placed on the quotation, invoice, inquiry, feedback and team-user pages (by record) and the client and referral pages (by address). `meta.problems` counts bounced / spam / failed sends across every page so the card can warn about an old failure. "View in Resend" opens `https://resend.com/emails/{provider_id}` — only for a Resend-routed email younger than Resend's retention (`services.resend.retention_days`, `RESEND_RETENTION_DAYS`, default 30); after that the link would 404, so the resource sends `resend_url: null`.
+
+## Emails page (`/admin/emails`)
+
+Every email the dashboard has sent, from the first one (Logs › Emails, founder-only). The same endpoint with **no record or address**: newest first, 25 a page, narrowed by
+
+| Param | Values |
+|---|---|
+| `status` | any status, or `problems` (bounced / spam / failed) |
+| `route` | `resend` · `hostinger` |
+| `audience` | `client` · `partner` · `team` · `admin` |
+| `search` | recipient address, name or subject (LIKE wildcards matched literally) |
+
+`meta.routes` (`{resend, hostinger}`) and `meta.problems` count everything matching the search and route / audience filters **before** the status filter, so the split stays put while you flip status pills. `meta.first_sent_at` is when the log begins. Each row carries `related: {type, id}` — the page links it to the record's admin page (`emailRelatedLink()` in `utils/emailStatus.ts`; a partner account or an email a delivery alert is about shows as text). Rows with `has_content` get a **View email** button (the same `AdminEmailPreview` as the record cards). The Resend / Hostinger split is also the quickest way to see that the failover is quietly carrying mail — Resend's own dashboard only counts what went through Resend.
 
 ## Credential links (Phase 2)
 
@@ -132,6 +166,7 @@ One `scheduler` container (`php artisan schedule:work`) in every compose file �
 | Command | When | What |
 |---|---|---|
 | `quotations:expire-overdue` | hourly | Expire sent quotations past validity (the admin list's lazy expiry stays as a safety net) |
+| `search-console:sync` | daily 06:00 | Copy Google Search Console into `search_console_stats`, re-pulling the last 5 days ([ANALYTICS.md](./ANALYTICS.md)); a no-op until it's connected |
 
 ## Commands
 

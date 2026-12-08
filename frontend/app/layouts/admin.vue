@@ -1,34 +1,22 @@
 <script setup lang="ts">
 import BrandMark from '~/components/shared/BrandMark.vue'
-import { visibleAdminNav, isAdminNavActive, isGroupPinned, type NavGroup } from '~/data/adminNav'
+import type { MobileTab } from '~/components/admin/MobileTabBar.vue'
+import { visibleAdminNav, isAdminNavActive, opensElsewhere, type NavGroup } from '~/data/adminNav'
 
 useSeoMeta({ robots: 'noindex, nofollow' })
 
-const mobileNavOpen = ref(false)
 const profileOpen = ref(false)
-const appsOpen = ref(false)
 
 // Desktop sidebar collapse → icon-only rail. Cookie-backed so it's resolved during
 // SSR and the rail doesn't flash from expanded → collapsed on reload.
 const sidebarCollapsed = usePrefCookie<boolean>('axn_admin_sidebar_collapsed', () => false)
-
-// Per-group open/closed state, cookie-backed (SSR-resolved, no open/closed flash
-// on reload). A group is open unless it holds an explicit `false`; the group that
-// owns the active route is always forced open regardless of the stored value.
-const navGroupsOpen = usePrefCookie<Record<string, boolean>>('axn_admin_nav_groups', () => ({}))
-
-// One-time migration: Task 1 of the portal restructure renamed the "Business"
-// group to "Workspace". Both cookies key on the group label, so the rename
-// would silently orphan any stored "Business" value — carry it over once.
-function migrateGroupLabel(cookie: Ref<Record<string, boolean>>) {
-  if (!('Business' in cookie.value)) return
-  const { Business, ...rest } = cookie.value
-  cookie.value = 'Workspace' in rest ? rest : { ...rest, Workspace: Business }
-}
-migrateGroupLabel(navGroupsOpen)
+const railWidth = computed(() => (sidebarCollapsed.value ? 68 : 248))
 
 const route = useRoute()
-const { logout, jumpToTeam } = useAdminAuth()
+const { logout } = useAdminAuth()
+
+// Which release is live, for the profile menu (the phone shows it on More).
+const { releaseLabel, releaseUrl } = useAppRelease()
 
 // Light / dark toggle — flips the persisted colour-mode preference (same engine
 // as the public site). @nuxt/ui swaps the `.dark` class before paint.
@@ -40,58 +28,99 @@ const toggleDark = () => { colorMode.preference = colorMode.value === 'dark' ? '
 const { me, load: loadMe } = useAdminMe()
 
 // Role stays undefined until Phase 0 adds it to `/admin/me`; visibleAdminNav is
-// permissive meanwhile, so all seven groups render for the current founder.
+// permissive meanwhile, so every group renders for the current founder.
 const navGroups = computed<NavGroup[]>(() => visibleAdminNav(me.value?.role))
-
-// The rail is customizable: Overview is mandatory, every other group can be
-// pinned/unpinned from the launchpad. Unpinned groups live only in "View
-// more". Cookie-backed like the other sidebar prefs (SSR-resolved, no flash).
-const navPinned = usePrefCookie<Record<string, boolean>>('axn_admin_nav_pinned', () => ({}))
-migrateGroupLabel(navPinned)
-const isPinned = (group: NavGroup) => isGroupPinned(group, navPinned.value)
-function togglePin(group: NavGroup) {
-  if (group.mandatory) return
-  navPinned.value = { ...navPinned.value, [group.label]: !isPinned(group) }
-}
-const sidebarGroups = computed<NavGroup[]>(() => navGroups.value.filter(isPinned))
-
-// The launcher button lights up when the active route lives in a group the
-// rail doesn't show — the user still gets a "you are here" cue.
-const unpinnedActive = computed(() =>
-  navGroups.value.some(g => !isPinned(g) && g.items.some(item => isAdminNavActive(item, route.path))),
-)
-
-// "View more" swaps the rail for a launchpad view — every group (rail +
-// overflow) rendered as tile grids on one wider bar — then back. Fixed inner
-// widths keep content steady while the aside's width animates (overflow
-// clips the rest).
-const LAUNCHER_W = 464
-const railWidth = computed(() => (sidebarCollapsed.value ? 68 : 248))
-const asideWidth = computed(() => `${appsOpen.value ? LAUNCHER_W : railWidth.value}px`)
 
 function groupHasActive(group: NavGroup): boolean {
   return group.items.some(item => isAdminNavActive(item, route.path))
 }
-function isGroupOpen(group: NavGroup): boolean {
-  return groupHasActive(group) || navGroupsOpen.value[group.label] !== false
+
+// Each group is a sidebar module that opens like a dropdown, ONE at a time —
+// opening one folds the rest, so the rail always fits the viewport (no long
+// scroll, no "View more"). The module holding the current page opens on load
+// and again on every navigation. Derived from the route, not a cookie, so SSR
+// renders the same open module the client hydrates (no flash).
+const activeGroup = computed(() => navGroups.value.find(groupHasActive)?.label ?? null)
+const openGroup = ref<string | null>(activeGroup.value)
+
+// Collapsed rail: no room to drop a list open inline, so a module's pages open
+// in a flyout beside its icon instead — also one at a time.
+const flyoutGroup = ref<string | null>(null)
+function setFlyout(group: NavGroup, open: boolean): void {
+  if (open) flyoutGroup.value = group.label
+  else if (flyoutGroup.value === group.label) flyoutGroup.value = null
 }
-function toggleGroup(group: NavGroup): void {
-  // The active item's group stays expanded — don't let it be collapsed shut.
-  if (groupHasActive(group)) return
-  navGroupsOpen.value = { ...navGroupsOpen.value, [group.label]: !isGroupOpen(group) }
-}
+
+// ── Phone (< md): floating bottom bar + the header's section panel ──
+// Dashboard, three modules (picked in Settings) and More sit in the bar;
+// everything else is reached through More. The header shows the current module (tap it to drop its pages
+// out of the header); the page names itself in its own title. See
+// docs/frontend/ADMIN-COMPONENTS.md § Phone navigation.
+const MORE_PATH = '/admin/more'
+const isMorePage = computed(() => route.path === MORE_PATH)
+const currentGroup = computed(() => navGroups.value.find(g => g.label === activeGroup.value) ?? null)
+const currentItem = computed(() => currentGroup.value?.items.find(item => isAdminNavActive(item, route.path)) ?? null)
+const sectionOpen = ref(false)
+
+// The bar: Dashboard, the three modules picked in Settings (per device;
+// utils/mobileTabs.ts), More.
+const DASHBOARD_PATH = '/admin'
+const { tabs: tabGroups } = useMobileTabs(navGroups)
+
+// A module opened from More gets a back arrow to More in place of the logo —
+// except the Dashboard, which is home.
+const showBackToMore = computed(() =>
+  !!currentGroup.value
+  && !tabGroups.value.some(g => g.label === currentGroup.value!.label)
+  && route.path !== DASHBOARD_PATH)
+
+// Each module remembers the last page used in it — the full path, filters
+// included — so its tab brings you back there. In memory only: a reload
+// starts every tab on its module's first page.
+const lastPath = ref<Record<string, string>>({})
+
+const mobileTabs = computed<MobileTab[]>(() => {
+  const onDashboard = route.path === DASHBOARD_PATH
+  const tabs: MobileTab[] = [{
+    label: 'Dashboard',
+    icon: 'i-lucide-house',
+    to: onDashboard ? route.fullPath : DASHBOARD_PATH,
+    active: onDashboard,
+  }]
+  for (const group of tabGroups.value) {
+    const active = !isMorePage.value && group.label === activeGroup.value
+    // The tab you're on pops back to its list page from deeper in the module,
+    // and goes nowhere (MobileTabBar scrolls to the top) when you're on it.
+    let to = lastPath.value[group.label] ?? group.items[0]!.to
+    if (active && currentItem.value) {
+      to = route.path === currentItem.value.to ? route.fullPath : currentItem.value.to
+    }
+    tabs.push({ label: group.label, icon: group.icon ?? group.items[0]!.icon, to, active })
+  }
+  tabs.push({
+    label: 'More',
+    icon: 'i-lucide-layout-grid',
+    to: isMorePage.value ? route.fullPath : MORE_PATH,
+    active: !tabs.some(t => t.active),
+  })
+  return tabs
+})
 
 onMounted(loadMe)
 
-watch(() => route.fullPath, () => {
-  mobileNavOpen.value = false
+watch(() => route.fullPath, (path) => {
   profileOpen.value = false
-  appsOpen.value = false
-})
+  flyoutGroup.value = null
+  sectionOpen.value = false
+  if (activeGroup.value) {
+    openGroup.value = activeGroup.value
+    lastPath.value = { ...lastPath.value, [activeGroup.value]: path }
+  }
+}, { immediate: true })
 
 onKeyStroke('Escape', () => {
   if (profileOpen.value) profileOpen.value = false
-  if (appsOpen.value) appsOpen.value = false
+  if (sectionOpen.value) sectionOpen.value = false
 })
 
 // Close the profile dropdown on any outside click. (A fixed inset-0 backdrop
@@ -102,36 +131,79 @@ onClickOutside(profileWrap, () => { profileOpen.value = false })
 
 // One title for every page rendered under this layout.
 // Per-page useHead calls deliberately don't set `title` so this stays.
-useHead({ title: 'Admin Portal' })
+// The admin also installs as its own app (Settings › Install the admin): its
+// manifest starts at /admin and replaces the public site's (same `key`, see
+// nuxt.config.ts), so adding it to a home screen opens the admin.
+useHead({
+  title: 'Admin Portal',
+  link: [{ key: 'manifest', rel: 'manifest', href: '/favicon/admin.webmanifest' }],
+  meta: [
+    { name: 'apple-mobile-web-app-title', content: 'AXN Admin' },
+    { name: 'apple-mobile-web-app-capable', content: 'yes' },
+    { name: 'mobile-web-app-capable', content: 'yes' },
+  ],
+})
 </script>
 
 <template>
   <div class="admin-shell min-h-screen flex flex-col" style="background: var(--color-bg-secondary); color: var(--color-text);">
     <!-- Topbar -->
+    <!-- The hairline drops while the phone's section panel is open, so the
+         panel reads as one surface unrolling out of the header. -->
     <header
-      class="sticky top-0 z-40 h-14 border-b backdrop-blur"
+      class="sticky top-0 z-40 h-14 border-b backdrop-blur transition-[border-color] duration-200"
       :style="{
         background: 'var(--color-bg)',
-        borderColor: 'var(--color-border)',
+        borderColor: sectionOpen ? 'transparent' : 'var(--color-border)',
       }"
     >
-      <div class="h-full px-4 md:px-6 flex items-center justify-between">
-        <div class="flex items-center gap-2.5">
-          <!-- Mobile: open the slide-in drawer -->
+      <!-- Phone: logo (or back to More) · the module, centred · theme -->
+      <div class="md:hidden h-full grid grid-cols-[1fr_auto_1fr] items-center px-2">
+        <div class="flex">
+          <NuxtLink v-if="showBackToMore" :to="MORE_PATH" class="admin-header-icon" aria-label="Back to More">
+            <UIcon name="i-lucide-chevron-left" class="size-6" />
+          </NuxtLink>
+          <BrandMark v-else to="/admin" variant="mark-only" class="admin-header-icon" aria-label="Dashboard" />
+        </div>
+        <button
+          v-if="currentGroup && !isMorePage"
+          type="button"
+          class="admin-section-btn"
+          :aria-expanded="sectionOpen"
+          aria-controls="admin-section-panel"
+          @click="sectionOpen = !sectionOpen"
+        >
+          {{ currentGroup.label }}
+          <UIcon name="i-lucide-chevron-down" class="admin-section-chevron size-4" />
+        </button>
+        <span v-else class="text-[17px] font-semibold tracking-tight" :style="{ color: 'var(--color-text)' }">
+          {{ isMorePage ? 'More' : 'Admin' }}
+        </span>
+        <div class="flex justify-end">
           <button
-            class="md:hidden -ml-1.5 inline-flex items-center justify-center size-10 rounded-lg transition-colors hover:bg-(--color-bg-secondary) active:bg-(--color-bg-secondary)"
-            :style="{ color: 'var(--color-text)' }"
-            :aria-expanded="mobileNavOpen"
-            aria-label="Toggle navigation"
-            @click="mobileNavOpen = !mobileNavOpen"
+            type="button"
+            class="size-9 rounded-full inline-flex items-center justify-center border transition-colors hover:bg-(--color-bg-secondary)"
+            :style="{ borderColor: 'var(--color-border)', background: 'var(--color-bg-elevated)', color: 'var(--color-text-secondary)' }"
+            aria-label="Toggle dark mode"
+            @click="toggleDark"
           >
-            <UIcon :name="mobileNavOpen ? 'i-fluent-dismiss-24-regular' : 'i-fluent-line-horizontal-3-24-regular'" class="size-5" />
+            <ClientOnly>
+              <UIcon :name="colorMode.value === 'dark' ? 'i-fluent-weather-sunny-24-regular' : 'i-fluent-weather-moon-24-regular'" class="size-4" />
+              <template #fallback>
+                <span class="size-4 inline-block" />
+              </template>
+            </ClientOnly>
           </button>
-          <!-- Desktop: collapse the sidebar to an icon-only rail. The wrapper
-               mirrors the rail's 68px width (md:-ml-6 cancels the header's
-               px-6) so the toggle sits on the same center axis as the rail
-               icons below it. -->
-          <div class="hidden md:flex md:w-[68px] md:-ml-6 justify-center shrink-0">
+        </div>
+      </div>
+
+      <!-- Desktop -->
+      <div class="hidden md:flex h-full px-6 items-center justify-between">
+        <div class="flex items-center gap-2.5">
+          <!-- Collapse the sidebar to an icon-only rail. The wrapper mirrors
+               the rail's 68px width (-ml-6 cancels the header's px-6) so the
+               toggle sits on the same center axis as the rail icons below it. -->
+          <div class="flex w-[68px] -ml-6 justify-center shrink-0">
             <button
               class="inline-flex items-center justify-center size-8 rounded-md transition-colors hover:bg-(--color-bg-secondary)"
               :style="{ color: 'var(--color-text)' }"
@@ -146,28 +218,6 @@ useHead({ title: 'Admin Portal' })
         </div>
 
         <div class="relative flex items-center gap-2">
-          <!-- Quick jumps to the other portals. Team signs in directly via the
-               token exchange (new tab, own token key — the admin session here
-               stays intact); Partners is a different account type, so that jump
-               still lands on its login. -->
-          <nav class="hidden md:flex items-center gap-1.5" aria-label="Other portals">
-            <NuxtLink to="/" target="_blank" rel="noopener" class="portal-jump">
-              <UIcon name="i-lucide-globe" class="size-3.5 shrink-0" />
-              <span>Website</span>
-              <UIcon name="i-lucide-arrow-up-right" class="size-3 shrink-0 opacity-60" />
-            </NuxtLink>
-            <button type="button" class="portal-jump" @click="jumpToTeam">
-              <UIcon name="i-lucide-users-round" class="size-3.5 shrink-0" />
-              <span>Team</span>
-              <UIcon name="i-lucide-arrow-up-right" class="size-3 shrink-0 opacity-60" />
-            </button>
-            <NuxtLink to="/partners/login" target="_blank" rel="noopener" class="portal-jump">
-              <UIcon name="i-lucide-handshake" class="size-3.5 shrink-0" />
-              <span>Partners</span>
-              <UIcon name="i-lucide-arrow-up-right" class="size-3 shrink-0 opacity-60" />
-            </NuxtLink>
-          </nav>
-
           <!-- Light / dark toggle -->
           <button
             type="button"
@@ -229,6 +279,32 @@ useHead({ title: 'Admin Portal' })
                 </span>
               </div>
 
+              <!-- Which release is live — every deploy of main is one, tagged vX.Y.Z. -->
+              <div
+                class="border-t px-4 py-2.5 flex items-center justify-between gap-3 text-[11px]"
+                :style="{ borderColor: 'var(--color-border)', color: 'var(--color-text-tertiary)' }"
+              >
+                <span class="inline-flex items-center gap-1.5">
+                  <UIcon name="i-lucide-tag" class="size-3.5" />
+                  Release
+                </span>
+                <a
+                  v-if="releaseUrl" :href="releaseUrl" target="_blank" rel="noopener"
+                  class="font-mono tabular-nums transition-opacity hover:opacity-70"
+                  :style="{ color: 'var(--color-text-secondary)' }"
+                >{{ releaseLabel }}</a>
+                <span v-else class="font-mono" :style="{ color: 'var(--color-text-secondary)' }">{{ releaseLabel }}</span>
+              </div>
+
+              <NuxtLink
+                to="/admin/settings"
+                class="border-t w-full inline-flex items-center justify-center gap-2 py-3 text-[13px] font-medium transition-colors hover:bg-(--color-bg-secondary)"
+                :style="{ borderColor: 'var(--color-border)', color: 'var(--color-text-secondary)' }"
+              >
+                <UIcon name="i-lucide-settings" class="size-4" />
+                Settings
+              </NuxtLink>
+
               <div class="border-t" :style="{ borderColor: 'var(--color-border)' }">
                 <button
                   type="button"
@@ -250,363 +326,106 @@ useHead({ title: 'Admin Portal' })
     <div class="flex-1 flex">
       <!-- Sidebar (desktop) — sticks below the topbar while content scrolls -->
       <aside
-        class="apps-aside hidden md:flex flex-col border-r self-start sticky overflow-hidden z-30"
+        class="admin-aside hidden md:flex flex-col border-r self-start sticky overflow-hidden z-30"
         :style="{
-          width: asideWidth,
+          width: `${railWidth}px`,
           top: '3.5rem',
           height: 'calc(100vh - 3.5rem)',
           background: 'var(--color-bg)',
           borderColor: 'var(--color-border)',
         }"
       >
-        <!-- Rail mode. Fixed inner width so items hold steady while the aside's
-             width animates. min-h-0 lets the nav shrink below its content so
-             overflow-y engages (flexbox default min-height:auto cuts menus off). -->
+        <!-- Fixed inner width so items hold steady while the aside's width
+             animates. One module open at a time keeps the list inside the
+             viewport; overflow-y stays only as a safety net for very short
+             windows (min-h-0 lets the nav shrink so it can engage). -->
         <nav
-          v-if="!appsOpen"
           data-lenis-prevent
-          class="side-nav-scroll flex-1 min-h-0 p-3 flex flex-col gap-1.5 overflow-y-auto overflow-x-hidden shrink-0"
+          aria-label="Admin"
+          class="side-nav-scroll flex-1 min-h-0 p-3 overflow-y-auto overflow-x-hidden shrink-0"
           :style="{ width: `${railWidth}px` }"
         >
-          <!-- Collapsed rail: no room for labels, so flatten groups to icons with
-               a hairline between them; each icon names itself via a hover
-               tooltip (right side, teleported past the rail's overflow clip). -->
-          <template v-if="sidebarCollapsed">
-            <template v-for="(group, gi) in sidebarGroups" :key="group.label">
-              <hr v-if="gi > 0" class="my-1 border-0 border-t" :style="{ borderColor: 'var(--color-border)' }" >
-              <UTooltip
-                v-for="item in group.items"
-                :key="item.to"
-                :text="item.label"
-                :content="{ side: 'right', sideOffset: 10 }"
-                :delay-duration="150"
-                :ui="{ content: 'admin-nav-tooltip' }"
-              >
-                <NuxtLink
-                  :to="item.to"
-                  class="admin-nav-item"
-                  :style="{ justifyContent: 'center', paddingLeft: 0, paddingRight: 0, width: '100%' }"
-                  :data-active="isAdminNavActive(item, route.path)"
-                >
-                  <UIcon :name="item.icon" class="size-4.5 shrink-0" />
-                </NuxtLink>
-              </UTooltip>
-            </template>
-          </template>
-
-          <!-- Expanded: muted section label (also the collapse toggle) + items. -->
-          <template v-else>
-            <div v-for="group in sidebarGroups" :key="group.label" class="flex flex-col gap-1">
-              <button
-                type="button"
-                class="admin-nav-group-label"
-                :aria-expanded="isGroupOpen(group)"
-                @click="toggleGroup(group)"
-              >
-                <span>{{ group.label }}</span>
-                <UIcon
-                  name="i-lucide-chevron-down"
-                  class="size-3.5 shrink-0 transition-transform"
-                  :style="{ transform: isGroupOpen(group) ? 'rotate(0deg)' : 'rotate(-90deg)' }"
-                />
-              </button>
-              <div v-show="isGroupOpen(group)" class="flex flex-col gap-1">
-                <NuxtLink
-                  v-for="item in group.items"
-                  :key="item.to"
-                  :to="item.to"
-                  class="admin-nav-item"
-                  :data-active="isAdminNavActive(item, route.path)"
-                >
-                  <UIcon :name="item.icon" class="size-4.5 shrink-0" />
-                  <span>{{ item.label }}</span>
-                </NuxtLink>
-              </div>
-            </div>
-          </template>
-        </nav>
-
-        <!-- Launcher mode: the whole bar becomes a launchpad — every group
-             (rail + overflow) as a tile grid on one wide surface. -->
-        <div
-          v-else
-          data-lenis-prevent
-          class="side-nav-scroll flex-1 min-h-0 overflow-y-auto p-4 shrink-0"
-          :style="{ width: `${LAUNCHER_W}px` }"
-          aria-label="All apps"
-        >
-          <div v-for="(group, gi) in navGroups" :key="group.label" :class="{ 'mt-5': gi > 0 }">
-            <div class="flex items-center justify-between px-1 mb-2">
-              <p class="text-[11px] font-semibold uppercase tracking-wider" style="color: var(--color-text-tertiary);">
-                {{ group.label }}
-              </p>
-              <button
-                v-if="!group.mandatory"
-                type="button"
-                class="pin-btn"
-                :data-pinned="isPinned(group)"
-                :aria-pressed="isPinned(group)"
-                :title="isPinned(group) ? 'Unpin from sidebar' : 'Pin to sidebar'"
-                @click="togglePin(group)"
-              >
-                <UIcon :name="isPinned(group) ? 'i-lucide-pin' : 'i-lucide-pin-off'" class="size-3.5" />
-              </button>
-            </div>
-            <div class="grid grid-cols-4 gap-1.5">
-              <NuxtLink
-                v-for="item in group.items"
-                :key="item.to"
-                :to="item.to"
-                class="app-tile"
-                :data-active="isAdminNavActive(item, route.path)"
-              >
-                <UIcon :name="item.icon" class="size-4.5 shrink-0" />
-                <span class="text-[11px] font-medium leading-tight text-center">{{ item.label }}</span>
-              </NuxtLink>
-            </div>
-          </div>
-        </div>
-
-        <!-- Pinned launcher trigger — the rail stays glanceable; everything
-             else lives one click away. Lights up when the active route
-             belongs to a group the rail doesn't show. -->
-        <div class="shrink-0 p-3 pt-2 border-t" :style="{ borderColor: 'var(--color-border)' }">
-          <UTooltip
-            v-if="sidebarCollapsed && !appsOpen"
-            text="View more"
-            :content="{ side: 'right', sideOffset: 10 }"
-            :delay-duration="150"
-            :ui="{ content: 'admin-nav-tooltip' }"
-          >
-            <button
-              type="button"
-              class="admin-nav-item w-full"
-              :style="{ justifyContent: 'center', paddingLeft: 0, paddingRight: 0 }"
-              :data-active="unpinnedActive"
-              :aria-expanded="appsOpen"
-              aria-label="View more apps"
-              @click="appsOpen = !appsOpen"
+          <!-- Collapsed rail: one icon per module. Hover names it; a click
+               opens its pages in a flyout beside the rail (teleported past
+               the rail's overflow clip). The wrapper div is the tooltip's
+               trigger so it doesn't fight the popover's for the button. -->
+          <div v-if="sidebarCollapsed" class="flex flex-col gap-1.5">
+            <UTooltip
+              v-for="group in navGroups"
+              :key="group.label"
+              :text="group.label"
+              :disabled="flyoutGroup === group.label"
+              :content="{ side: 'right', sideOffset: 10 }"
+              :delay-duration="150"
+              :ui="{ content: 'admin-nav-tooltip' }"
             >
-              <UIcon name="i-lucide-layout-grid" class="size-4.5 shrink-0" />
-            </button>
-          </UTooltip>
-          <button
-            v-else
-            type="button"
-            class="admin-nav-item w-full"
-            :data-active="unpinnedActive"
-            :aria-expanded="appsOpen"
-            @click="appsOpen = !appsOpen"
-          >
-            <UIcon name="i-lucide-layout-grid" class="size-4.5 shrink-0" />
-            <span>View more</span>
-            <UIcon
-              name="i-lucide-chevron-right"
-              class="size-3.5 shrink-0 ml-auto transition-transform"
-              :style="{ transform: appsOpen ? 'rotate(180deg)' : 'rotate(0deg)' }"
-            />
-          </button>
-        </div>
+              <div>
+                <UPopover
+                  :open="flyoutGroup === group.label"
+                  :content="{ side: 'right', align: 'start', sideOffset: 10 }"
+                  :ui="{ content: 'admin-nav-flyout' }"
+                  @update:open="setFlyout(group, $event)"
+                >
+                  <button
+                    type="button"
+                    class="admin-nav-item w-full"
+                    :style="{ justifyContent: 'center', paddingLeft: 0, paddingRight: 0 }"
+                    :data-active="groupHasActive(group)"
+                    :aria-label="group.label"
+                  >
+                    <UIcon :name="group.icon ?? group.items[0]?.icon ?? 'i-lucide-folder'" class="size-4.5 shrink-0" />
+                  </button>
+
+                  <template #content>
+                    <p class="admin-nav-flyout-title">{{ group.label }}</p>
+                    <AdminNavLink
+                      v-for="item in group.items"
+                      :key="item.to"
+                      :item="item"
+                      class="admin-nav-flyout-item"
+                      :data-active="isAdminNavActive(item, route.path)"
+                      @click="flyoutGroup = null"
+                    >
+                      <UIcon :name="item.icon" class="size-4 shrink-0" />
+                      <span class="flex-1 min-w-0 truncate text-left">{{ item.label }}</span>
+                      <UIcon v-if="opensElsewhere(item)" name="i-lucide-arrow-up-right" class="size-3.5 shrink-0 opacity-60" />
+                    </AdminNavLink>
+                  </template>
+                </UPopover>
+              </div>
+            </UTooltip>
+          </div>
+
+          <!-- Expanded: module rows that open like a dropdown, one at a time. -->
+          <AdminNavModules v-else v-model:open="openGroup" :groups="navGroups" />
+        </nav>
       </aside>
 
-      <!-- Click-away for the widened sidebar (below the aside, above content) -->
-      <div v-if="appsOpen" class="hidden md:block fixed inset-0 z-20 cursor-default" @click="appsOpen = false" />
+      <!-- Phone: the current module's pages, dropped out of the header -->
+      <AdminMobileSectionPanel v-model:open="sectionOpen" :group="currentGroup" />
 
-      <!-- Sidebar (mobile floating drawer + backdrop) -->
-      <Transition name="drawer-backdrop">
-        <button
-          v-if="mobileNavOpen"
-          class="md:hidden fixed inset-0 top-14 z-20 cursor-default"
-          style="background: rgba(0, 0, 0, 0.32); backdrop-filter: blur(2px);"
-          aria-label="Close navigation"
-          @click="mobileNavOpen = false"
-        />
-      </Transition>
-      <Transition name="drawer-panel">
-        <aside
-          v-if="mobileNavOpen"
-          class="md:hidden fixed left-3 right-auto top-17 bottom-3 w-72 max-w-[calc(100vw-1.5rem)] z-30 rounded-2xl border shadow-2xl overflow-hidden"
-          :style="{
-            background: 'var(--color-bg)',
-            borderColor: 'var(--color-border)',
-          }"
-        >
-          <nav data-lenis-prevent class="side-nav-scroll p-3 flex flex-col gap-1.5 h-full overflow-y-auto overscroll-contain">
-            <div v-for="group in navGroups" :key="group.label" class="flex flex-col gap-1">
-              <button
-                type="button"
-                class="admin-nav-group-label"
-                :aria-expanded="isGroupOpen(group)"
-                @click="toggleGroup(group)"
-              >
-                <span>{{ group.label }}</span>
-                <UIcon
-                  name="i-lucide-chevron-down"
-                  class="size-3.5 shrink-0 transition-transform"
-                  :style="{ transform: isGroupOpen(group) ? 'rotate(0deg)' : 'rotate(-90deg)' }"
-                />
-              </button>
-              <div v-show="isGroupOpen(group)" class="flex flex-col gap-1">
-                <NuxtLink
-                  v-for="item in group.items"
-                  :key="item.to"
-                  :to="item.to"
-                  class="admin-nav-item"
-                  :data-active="isAdminNavActive(item, route.path)"
-                >
-                  <UIcon :name="item.icon" class="size-4.5 shrink-0" />
-                  <span>{{ item.label }}</span>
-                </NuxtLink>
-              </div>
-            </div>
-            <hr class="my-2 border-0 border-t" :style="{ borderColor: 'var(--color-border)' }" >
-            <!-- Shortcuts as a 2×2 tile grid (launchpad grammar) instead of four
-                 stacked rows — keeps the drawer footer compact. -->
-            <div class="grid grid-cols-2 gap-1.5">
-              <NuxtLink to="/" target="_blank" rel="noopener" class="app-tile shortcut-tile">
-                <UIcon name="i-lucide-globe" class="size-4.5 shrink-0" />
-                <span class="text-[11px] font-medium leading-tight text-center">Website</span>
-                <UIcon name="i-lucide-arrow-up-right" class="shortcut-tile-ext size-3 opacity-60" />
-              </NuxtLink>
-              <button type="button" class="app-tile shortcut-tile" @click="jumpToTeam">
-                <UIcon name="i-lucide-users-round" class="size-4.5 shrink-0" />
-                <span class="text-[11px] font-medium leading-tight text-center">Team Workspace</span>
-                <UIcon name="i-lucide-arrow-up-right" class="shortcut-tile-ext size-3 opacity-60" />
-              </button>
-              <NuxtLink to="/partners/login" target="_blank" rel="noopener" class="app-tile shortcut-tile">
-                <UIcon name="i-lucide-handshake" class="size-4.5 shrink-0" />
-                <span class="text-[11px] font-medium leading-tight text-center">Partner sign-in</span>
-                <UIcon name="i-lucide-arrow-up-right" class="shortcut-tile-ext size-3 opacity-60" />
-              </NuxtLink>
-              <button type="button" class="app-tile shortcut-tile shortcut-tile-signout" @click="logout">
-                <UIcon name="i-lucide-log-out" class="size-4.5 shrink-0" />
-                <span class="text-[11px] font-medium leading-tight text-center">Sign out</span>
-              </button>
-            </div>
-          </nav>
-        </aside>
-      </Transition>
-
-      <!-- Main -->
-      <main class="flex-1 min-w-0">
+      <!-- Main. Pages already end in pb-24 on phones, which clears the
+           floating bar; this adds a little air plus any home-indicator inset. -->
+      <main class="flex-1 min-w-0 max-md:pb-[calc(1rem+env(safe-area-inset-bottom))]">
         <slot />
       </main>
     </div>
+
+    <!-- Phone: floating bottom bar (three modules + More) -->
+    <AdminMobileTabBar :tabs="mobileTabs" />
   </div>
 </template>
 
 <style scoped>
-/* Compact topbar pills jumping to the other portals' sign-in pages — same
-   material as the profile button (elevated bg, hairline border). */
-.portal-jump {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  height: 32px;
-  padding: 0 12px;
-  border-radius: 9999px;
-  border: 1px solid var(--color-border);
-  background: var(--color-bg-elevated);
-  color: var(--color-text-secondary);
-  font-size: 12px;
-  font-weight: 500;
-  transition: color 0.15s ease, background 0.15s ease;
-}
-.portal-jump:hover {
-  background: var(--color-bg-secondary);
-  color: var(--color-text);
-}
-
-/* Mobile floating drawer */
-.drawer-backdrop-enter-active,
-.drawer-backdrop-leave-active {
-  transition: opacity 0.2s ease;
-}
-.drawer-backdrop-enter-from,
-.drawer-backdrop-leave-to { opacity: 0; }
-
-.drawer-panel-enter-active,
-.drawer-panel-leave-active {
-  transition: transform 0.25s cubic-bezier(0.32, 0.72, 0, 1), opacity 0.2s ease;
-}
-.drawer-panel-enter-from,
-.drawer-panel-leave-to {
-  opacity: 0;
-  transform: translateX(-12px);
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .drawer-backdrop-enter-active,
-  .drawer-backdrop-leave-active,
-  .drawer-panel-enter-active,
-  .drawer-panel-leave-active { transition: none; }
-}
-
-/* The aside grows/shrinks to reveal the more-apps column. */
-.apps-aside {
+/* The aside animates between the full rail and the icon-only rail. */
+.admin-aside {
   transition: width 0.28s cubic-bezier(0.32, 0.72, 0, 1);
 }
 @media (prefers-reduced-motion: reduce) {
-  .apps-aside { transition: none; }
+  .admin-aside { transition: none; }
 }
 
-/* Apps-launcher tiles — icon over label, same resting/hover/active grammar
-   as .admin-nav-item but in launchpad form. */
-.app-tile {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 6px;
-  padding: 12px 6px 10px;
-  border-radius: 12px;
-  color: var(--color-text-secondary);
-  transition: background 0.15s ease, color 0.15s ease;
-}
-.app-tile:hover {
-  background: var(--color-bg-secondary);
-  color: var(--color-text);
-}
-.app-tile[data-active="true"] {
-  background: var(--color-accent-soft);
-  color: var(--color-accent);
-}
-
-/* Mobile drawer shortcut tiles — app-tile with a hairline border so they read
-   as buttons; the corner arrow marks links that leave the admin shell. */
-.shortcut-tile {
-  position: relative;
-  border: 1px solid var(--color-border);
-}
-.shortcut-tile-ext {
-  position: absolute;
-  top: 6px;
-  right: 6px;
-}
-.shortcut-tile-signout:hover {
-  background: var(--color-danger-soft);
-  color: var(--color-danger);
-}
-
-/* Pin toggle beside each customizable group label in the launchpad. */
-.pin-btn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 24px;
-  height: 24px;
-  border-radius: 8px;
-  color: var(--color-text-tertiary);
-  transition: color 0.15s ease, background 0.15s ease;
-}
-.pin-btn:hover {
-  color: var(--color-text);
-  background: var(--color-bg-secondary);
-}
-.pin-btn[data-pinned="true"] {
-  color: var(--color-accent);
-}
-
-/* Sidebar scrolls independently once modules outgrow the viewport — slim,
+/* Safety-net scroll for very short windows — slim,
    token-colored scrollbar so the rail stays quiet. */
 .side-nav-scroll {
   scrollbar-width: thin;

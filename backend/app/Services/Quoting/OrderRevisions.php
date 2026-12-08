@@ -57,7 +57,11 @@ class OrderRevisions
      *   2. the new schedule is NETTED against paid-to-date (ScheduleNetting):
      *      settled items need nothing, the first part-covered one becomes an
      *      ADJUSTMENT invoice for the difference, the rest are billed as normal
-     *      when they fall due; P > T flags the order OVERPAID instead;
+     *      when they fall due; P > T flags the order OVERPAID instead. A
+     *      deferred phase nets like any other — money paid on a superseded
+     *      deferred invoice is in P — and when the adjustment lands inside the
+     *      new deferred phase, that adjustment invoice IS the deferred invoice
+     *      (no due date, paid off in any amounts);
      *   3. Care Plan periods end at the last month covered and the new one (if
      *      any) starts the month after;
      *   4. the timeline records "Revised to R2 — <reason> — by <user>".
@@ -99,6 +103,8 @@ class OrderRevisions
                 'amount' => $netting['adjustment_myr'],
                 'adjustmentLabel' => "{$what} top-up, {$from} → {$revision->label()}",
                 'notes' => 'RM '.PaymentPlan::fmt($item['covered_myr'])." already paid under {$from} is carried into {$revision->label()}; this invoice tops {$item['label']} up to RM ".PaymentPlan::fmt($item['amount']).'.',
+                // Inside the new deferred phase: this invoice carries the deferred balance.
+                'deferred' => $newPlan->deferredPhaseNo() !== null && $item['key'] === 'phase:'.$newPlan->deferredPhaseNo(),
             ]);
             $netting['items'][$index]['invoice_id'] = $adjustment->id;
             $adjustment->logActivity('invoice.issued', [

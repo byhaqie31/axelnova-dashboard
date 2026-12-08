@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\Api\V1\Admin\ActivityController;
 use App\Http\Controllers\Api\V1\Admin\AnalyticsController;
+use App\Http\Controllers\Api\V1\Admin\AnalyticsReportController;
 use App\Http\Controllers\Api\V1\Admin\AnnouncementsController;
 use App\Http\Controllers\Api\V1\Admin\AuthController;
 use App\Http\Controllers\Api\V1\Admin\BlogPostsController;
@@ -211,16 +212,22 @@ Route::middleware([
 
         // Dashboard landing counts — one cached request for the stat tiles.
         Route::get('/dashboard/counts', [DashboardController::class, 'counts'])->name('dashboard.counts');
+        Route::get('/dashboard/next', [DashboardController::class, 'next'])->name('dashboard.next');
 
         // Analytics overview (traffic / engagement) + revenue attribution
         Route::get('/analytics/overview', [AnalyticsController::class, 'overview'])->name('analytics.overview');
         Route::get('/analytics/attribution', [AnalyticsController::class, 'attribution'])->name('analytics.attribution');
+        // The month-by-month report: our visit counter + Google Search Console (docs/global/ANALYTICS.md).
+        Route::get('/analytics/report', [AnalyticsReportController::class, 'report'])->name('analytics.report');
+        Route::get('/analytics/history', [AnalyticsReportController::class, 'history'])->name('analytics.history');
+        Route::get('/analytics/search', [AnalyticsReportController::class, 'search'])->name('analytics.search');
 
         // Activity feed — the audit trail (founder, per the cockpit group)
         Route::get('/activity', [ActivityController::class, 'index'])->name('activity.index');
 
         // Email history for a record's "Emails" panel (or every email to an address).
         Route::get('/emails', [EmailLogsController::class, 'index'])->name('emails.index');
+        Route::get('/emails/{emailLog}/content', [EmailLogsController::class, 'content'])->name('emails.content');
 
         // Payroll ledger (Task 7) — founder-only via the view-all-payroll gate
         // in-controller; everyone else reads their own payslips at

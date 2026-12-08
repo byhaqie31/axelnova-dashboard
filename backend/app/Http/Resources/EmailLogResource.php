@@ -6,7 +6,7 @@ use App\Support\Mail\EmailCatalog;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 
-/** One row of a record's "Emails" history panel. */
+/** One row of the email log — a record's "Emails" panel and the /admin/emails page. */
 class EmailLogResource extends JsonResource
 {
     private const STATUS_LABELS = [
@@ -36,10 +36,24 @@ class EmailLogResource extends JsonResource
             'sent_at' => $this->sent_at?->toIso8601String(),
             'status_changed_at' => $this->status_changed_at?->toIso8601String(),
             'created_at' => $this->created_at?->toIso8601String(),
-            // Only Resend-routed rows exist in Resend's dashboard.
-            'resend_url' => $this->route === 'resend' && $this->provider_id
+            // Its content was saved (emails sent once capture went live) — GET …/content.
+            'has_content' => (bool) ($this->body_exists ?? false),
+            // The record the email is about, for a link; null when it has none.
+            'related' => $this->related_type && $this->related_id
+                ? ['type' => $this->related_type, 'id' => $this->related_id]
+                : null,
+            // Only Resend-routed rows exist in Resend's dashboard, and only for
+            // as long as Resend keeps them — past that the page is gone.
+            'resend_url' => $this->route === 'resend' && $this->provider_id && $this->stillInResend()
                 ? 'https://resend.com/emails/'.rawurlencode($this->provider_id)
                 : null,
         ];
+    }
+
+    private function stillInResend(): bool
+    {
+        $sent = $this->sent_at ?? $this->created_at;
+
+        return $sent !== null && $sent->gt(now()->subDays((int) config('services.resend.retention_days', 30)));
     }
 }

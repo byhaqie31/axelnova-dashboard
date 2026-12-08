@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Services\Quoting\DeferredBalance;
 use App\Services\Quoting\PaymentPlan;
 use App\Services\Quoting\ScheduleNetting;
 use App\Support\RecordsActivity;
@@ -106,6 +107,27 @@ class Order extends Model
     public function isPhased(): bool
     {
         return ! empty($this->planInputs()['phases'] ?? null);
+    }
+
+    /**
+     * The DEFERRED phase's balance card (label, total, paid, remaining, its
+     * invoice and the payments made against it), or null when the plan has no
+     * deferred phase. See DeferredBalance.
+     *
+     * @return array<string, mixed>|null
+     */
+    public function deferredBalance(): ?array
+    {
+        return DeferredBalance::view($this);
+    }
+
+    /**
+     * What is left to pay on the deferred phase, invoiced or not — the order
+     * tally's `deferred_balance_myr`. 0 without a deferred phase.
+     */
+    public function deferredBalanceMyr(): float
+    {
+        return DeferredBalance::remaining($this);
     }
 
     /**
@@ -219,7 +241,8 @@ class Order extends Model
             'netting' => $netted("phase:{$row['n']}"),
         ]), $plan->phaseRows());
 
-        $nextOpen = fn (array $rows) => collect($rows)->first(fn (array $row) => $open($row['netting'], $row['invoice']))['n'] ?? null;
+        // The deferred phase is never "next" — it is paid off whenever the client can.
+        $nextOpen = fn (array $rows) => collect($rows)->first(fn (array $row) => empty($row['deferred']) && $open($row['netting'], $row['invoice']))['n'] ?? null;
 
         return [
             'plan' => $plan->plan(),
@@ -243,6 +266,8 @@ class Order extends Model
             'next_phase_no' => $nextOpen($phases),
             'schedule' => $schedule,
             'phases' => $phases,
+            // The deferred balance card (null without a deferred phase).
+            'deferred' => $plan->isPhased() ? DeferredBalance::view($this) : null,
             'netting' => $netting === null ? null : [
                 'from_revision' => $netting['from_revision'] ?? null,
                 'revision' => $netting['revision'] ?? null,

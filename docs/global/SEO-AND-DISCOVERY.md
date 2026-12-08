@@ -109,6 +109,7 @@ Record a baseline on day one and compare monthly. **Never invent numbers** — i
 | Bing / Copilot | Bing Webmaster Tools → Search performance |
 | Follows / feed health | Publisher Center (follows), `xmllint` + the W3C validator on `/feed.xml` |
 | On-site reads per post | `/admin/blog` (page views per post) and `/admin/analytics` |
+| Searches, impressions, position, Discover — inside the admin | `/admin/analytics` › Google Search, once Search Console is connected ([ANALYTICS.md](./ANALYTICS.md)) |
 | AI answer inclusion | No tool reports it. Once a month, ask ChatGPT (search on), Claude, Perplexity and Google (AI Overview) 5 fixed questions — "web developer Kuala Lumpur", "booking portal Malaysia", one per service — and note whether the studio or a post is named / linked. Keep the questions and the answers in a dated note; the trend is the metric |
 
 ## 9. The first 30 days

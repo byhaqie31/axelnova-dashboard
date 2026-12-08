@@ -21,11 +21,14 @@ use Carbon\CarbonInterface;
  *   billing_day             int 1–28       default 20
  *   first_instalment_date   Y-m-d|null     null → the first billing day after the anchor
  *   includes_care_plan      bool
- *   phases                  list<{label, pct}>|null  lump sum only: a DYNAMIC by-phase split
- *                           (40/40/20, 50/50, 20×5 …) — ≥ 2 phases, pcts summing to 100.
- *                           Phase 1 is the up-front payment; each phase is round(total ×
- *                           pct / 100) to the ringgit and the LAST phase takes the rounding
- *                           remainder, so the phases always sum to the total exactly.
+ *   phases                  list<{label, pct, deferred?}>|null  lump sum only: a DYNAMIC
+ *                           by-phase split (40/40/20, 50/50, 20×5 …) — ≥ 2 phases, pcts
+ *                           summing to 100. Phase 1 is the up-front payment; each phase is
+ *                           round(total × pct / 100) to the ringgit and the LAST phase takes
+ *                           the rounding remainder, so the phases always sum to the total.
+ *                           The LAST phase may be `deferred: true` — a balance the client
+ *                           pays off in any amounts, whenever they can (one per plan; the
+ *                           key is stored only when true, so other phases keep their shape).
  *   care_plan_monthly_myr   float|null     a SEPARATE Care Plan subscription (RM / month),
  *                           billed month by month on its own invoices — distinct from
  *                           includes_care_plan (care folded into the instalment figure)
@@ -142,9 +145,11 @@ final class PaymentPlan
      * A usable phase list, or [] (→ the classic deposit + balance lump sum):
      * MIN_PHASES…MAX_PHASES rows, each pct > 0, summing to 100 (±0.01). Labels
      * are the founder's content and print as authored; a blank one falls back
-     * to "Phase n".
+     * to "Phase n". `deferred: true` survives on the LAST phase only (the
+     * writers validate this; a stray flag on an earlier phase is dropped here
+     * so a read can never see two deferred phases or a deferred phase 1).
      *
-     * @return list<array{label: string, pct: float}>
+     * @return list<array{label: string, pct: float, deferred?: true}>
      */
     public static function normalisePhases(mixed $raw): array
     {
@@ -153,16 +158,51 @@ final class PaymentPlan
         }
 
         $phases = [];
+        $last = count($raw) - 1;
         foreach (array_values($raw) as $i => $row) {
             $pct = is_array($row) && is_numeric($row['pct'] ?? null) ? round((float) $row['pct'], 2) : 0.0;
             if ($pct <= 0) {
                 return [];
             }
             $label = is_array($row) ? trim((string) ($row['label'] ?? '')) : '';
-            $phases[] = ['label' => $label !== '' ? $label : 'Phase '.($i + 1), 'pct' => $pct];
+            $phase = ['label' => $label !== '' ? $label : 'Phase '.($i + 1), 'pct' => $pct];
+            if ($i === $last && is_array($row) && filter_var($row['deferred'] ?? false, FILTER_VALIDATE_BOOL)) {
+                $phase['deferred'] = true;
+            }
+            $phases[] = $phase;
         }
 
         return abs(array_sum(array_column($phases, 'pct')) - 100) < 0.01 ? $phases : [];
+    }
+
+    /**
+     * Why a raw phase list's `deferred` flags are not allowed, or null when they
+     * are fine — shared by the admin and connector validators so both refuse
+     * the same things: a deferred phase only on a lump sum billed by phase, at
+     * most one, and only the last. `$field` names the list in the message
+     * ("detailed.phases" for the connector).
+     */
+    public static function deferredPhaseError(mixed $phases, ?string $plan, string $field = 'the phases'): ?string
+    {
+        if (! is_array($phases)) {
+            return null;
+        }
+
+        $flags = array_values(array_map(
+            fn ($row) => is_array($row) && filter_var($row['deferred'] ?? false, FILTER_VALIDATE_BOOL),
+            array_values($phases),
+        ));
+        $count = count(array_filter($flags));
+        if ($count === 0) {
+            return null;
+        }
+
+        return match (true) {
+            $plan !== null && $plan !== self::LUMP_SUM => "A deferred phase is only for a lump sum billed by phase. An instalment or partner plan can't defer a payment — drop deferred from {$field} or use a lump sum.",
+            $count > 1 => "Only one phase can be deferred, but {$count} are marked in {$field}. Defer the last phase only.",
+            ! end($flags) => "Only the last phase can be deferred — it is the balance left after the fixed phases. Move deferred in {$field} to the last phase.",
+            default => null,
+        };
     }
 
     /**
@@ -471,10 +511,37 @@ final class PaymentPlan
         return $this->phases !== [];
     }
 
-    /** @return list<array{label: string, pct: float}> */
+    /** @return list<array{label: string, pct: float, deferred?: true}> */
     public function phases(): array
     {
         return $this->phases;
+    }
+
+    /**
+     * The number (1-based) of the DEFERRED phase — always the last one — or
+     * null when the plan has none. A deferred phase is a balance the client
+     * pays off in any amounts, whenever they can: its invoice has no due date,
+     * is never overdue, and takes payments up to what is left on it.
+     */
+    public function deferredPhaseNo(): ?int
+    {
+        $last = count($this->phases);
+
+        return $last > 0 && ! empty($this->phases[$last - 1]['deferred']) ? $last : null;
+    }
+
+    /** True when phase n (1-based) is the deferred phase. */
+    public function isDeferredPhase(int $n): bool
+    {
+        return $n > 0 && $n === $this->deferredPhaseNo();
+    }
+
+    /** The deferred phase's ringgit amount, or 0 without one. */
+    public function deferredAmount(): float
+    {
+        $n = $this->deferredPhaseNo();
+
+        return $n === null ? 0.0 : $this->phaseAmounts()[$n - 1];
     }
 
     /**
@@ -600,6 +667,7 @@ final class PaymentPlan
             'reconciles' => $this->reconciles(),
             'schedule' => $this->schedule(),
             'phases' => $this->phaseRows(),
+            'deferred_phase_no' => $this->deferredPhaseNo(),
             'care_plan_monthly_myr' => $this->carePlanMonthly,
         ];
     }
@@ -607,7 +675,7 @@ final class PaymentPlan
     /**
      * The phases with their amounts — what the admin, connector and PDF show.
      *
-     * @return list<array{n: int, label: string, pct: float, pct_label: string, amount: float}>
+     * @return list<array{n: int, label: string, pct: float, pct_label: string, amount: float, deferred: bool}>
      */
     public function phaseRows(): array
     {
@@ -619,6 +687,7 @@ final class PaymentPlan
             'pct' => $phase['pct'],
             'pct_label' => self::pctLabel($phase['pct']),
             'amount' => $amounts[$i],
+            'deferred' => ! empty($phase['deferred']),
         ], $this->phases, array_keys($this->phases));
     }
 
@@ -708,10 +777,11 @@ final class PaymentPlan
             'includesCarePlan' => $scheduled && $this->includesCarePlan,
             'total' => $this->planTotal(),
             'schedule' => $this->schedule(),
-            // Phased lump sum: one row per phase (label as authored, pct, amount).
-            'phases' => array_map(fn (array $row) => [
+            // Phased lump sum: one row per phase (label as authored, pct, amount);
+            // the deferred phase carries `deferred: true` (the PDF tags it).
+            'phases' => array_map(fn (array $row) => array_merge([
                 'n' => $row['n'], 'label' => $row['label'], 'pct' => $row['pct'], 'amount' => $row['amount'],
-            ], $this->phaseRows()),
+            ], $row['deferred'] ? ['deferred' => true] : []), $this->phaseRows()),
             // A separate Care Plan subscription (RM / month), printed under the plan.
             'carePlanMonthly' => $this->carePlanMonthly,
         ];

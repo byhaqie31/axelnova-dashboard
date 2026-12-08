@@ -86,6 +86,11 @@ export default defineNuxtConfig({
       apiBase: 'http://localhost:8003',
       // Public site origin (NUXT_PUBLIC_SITE_URL) — the admin-host redirect target.
       siteUrl: SITE_URL,
+      // Release identity, baked at build time by deploy-ghcr.yml (Dockerfile build
+      // args): "v1.4.0", the release count, and the commit. "dev" locally.
+      appVersion: process.env.APP_VERSION || 'dev',
+      appRelease: process.env.APP_RELEASE || '',
+      appCommit: process.env.APP_COMMIT || '',
     },
   },
 
@@ -214,7 +219,9 @@ export default defineNuxtConfig({
         { rel: 'icon', type: 'image/png', sizes: '96x96', href: '/favicon/favicon-96x96.png' },
         { rel: 'icon', type: 'image/x-icon', href: '/favicon/favicon.ico' },
         { rel: 'apple-touch-icon', sizes: '180x180', href: '/favicon/apple-touch-icon.png' },
-        { rel: 'manifest', href: '/favicon/site.webmanifest' },
+        // `key` lets layouts/admin.vue swap in the admin's own manifest, so the
+        // admin installs as its own app (starting at /admin).
+        { key: 'manifest', rel: 'manifest', href: '/favicon/site.webmanifest' },
         // RSS autodiscovery — readers and aggregators find the feed from any page.
         { rel: 'alternate', type: 'application/rss+xml', title: 'Axel Nova Ventures — Blog', href: `${SITE_URL}/feed.xml` },
       ],

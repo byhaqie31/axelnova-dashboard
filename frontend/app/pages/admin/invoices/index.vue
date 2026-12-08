@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { formatMyr } from '~/utils/money'
-import type { InvoiceType } from '~/composables/paymentPlan'
-import { invoiceTypeLabel } from '~/composables/paymentPlan'
+import type { InvoicePaymentState, InvoiceType } from '~/composables/paymentPlan'
+import { invoicePillStatus, invoiceTypeLabel } from '~/composables/paymentPlan'
 
 definePageMeta({ layout: 'admin', middleware: 'admin-auth' })
 
@@ -19,8 +19,11 @@ interface Invoice {
   email: string | null
   type: InvoiceType
   instalment_no: number | null
+  /** Bills the deferred balance phase — no due date, never overdue. */
+  deferred: boolean
   care_period: string | null
   status: 'issued' | 'paid' | 'void'
+  payment_state: InvoicePaymentState
   amount_total: string
   amount_paid: string | null
   due_at: string | null
@@ -36,7 +39,8 @@ const error = ref('')
 
 const filters = reactive({
   search: '',
-  status: '',
+  // ?status=overdue etc. opens pre-filtered (the dashboard overview links here).
+  status: typeof route.query.status === 'string' ? route.query.status : '',
   type: '',
   order_id: route.query.order_id ? String(route.query.order_id) : '',
   page: 1,
@@ -56,6 +60,7 @@ function clearSecondary() {
 const statusOptions = [
   { value: '', label: 'All' },
   { value: 'issued', label: 'Issued' },
+  { value: 'partially_paid', label: 'Partially paid' },
   { value: 'paid', label: 'Paid' },
   { value: 'void', label: 'Void' },
   { value: 'overdue', label: 'Overdue' },
@@ -185,9 +190,12 @@ v-for="i in invoices" :key="i.id"
               <p class="text-[11px]" :style="{ color: 'var(--color-text-tertiary)' }">{{ i.email ?? '' }}</p>
             </td>
             <td class="px-4 py-3.5">
-              <span
+              <div class="flex items-center gap-1.5 flex-wrap">
+                <span
 class="text-[10px] font-semibold uppercase tracking-wider px-1.5 py-0.5 rounded"
-                :style="{ background: 'var(--color-accent-soft)', color: 'var(--color-accent)' }">{{ invoiceTypeLabel(i.type, i.instalment_no, i.care_period) }}</span>
+                  :style="{ background: 'var(--color-accent-soft)', color: 'var(--color-accent)' }">{{ invoiceTypeLabel(i.type, i.instalment_no, i.care_period) }}</span>
+                <AdminDeferredTag v-if="i.deferred" />
+              </div>
             </td>
             <td class="px-4 py-3.5">
               <p class="text-[13px] font-semibold" :style="{ color: 'var(--color-text)' }">{{ formatMyr(i.amount_total) }}</p>
@@ -196,11 +204,11 @@ class="text-[10px] font-semibold uppercase tracking-wider px-1.5 py-0.5 rounded"
               </p>
             </td>
             <td class="px-4 py-3.5">
-              <AdminStatusPill :status="i.status" />
+              <AdminStatusPill :status="invoicePillStatus(i)" />
             </td>
             <td class="px-4 py-3.5">
               <p class="text-[12px]" :style="{ color: i.is_overdue ? 'var(--color-danger)' : 'var(--color-text-secondary)' }">
-                {{ fmtDate(i.due_at) }}
+                {{ i.deferred ? 'No due date' : fmtDate(i.due_at) }}
               </p>
               <p v-if="i.is_overdue" class="text-[10px] font-semibold" :style="{ color: 'var(--color-danger)' }">Overdue</p>
             </td>
@@ -227,12 +235,13 @@ class="text-[10px] font-semibold uppercase tracking-wider px-1.5 py-0.5 rounded"
           <div class="min-w-0">
             <p class="font-mono text-[12px] font-medium break-all" :style="{ color: 'var(--color-accent)' }">{{ i.invoice_number }}</p>
           </div>
-          <AdminStatusPill :status="i.status" class="shrink-0" />
+          <AdminStatusPill :status="invoicePillStatus(i)" class="shrink-0" />
         </div>
         <div class="flex items-center gap-2 mb-1 min-w-0">
           <span
 class="text-[10px] font-semibold uppercase tracking-wider px-1.5 py-0.5 rounded shrink-0"
             :style="{ background: 'var(--color-accent-soft)', color: 'var(--color-accent)' }">{{ invoiceTypeLabel(i.type, i.instalment_no, i.care_period) }}</span>
+          <AdminDeferredTag v-if="i.deferred" class="shrink-0" />
           <p class="text-[13px] font-medium leading-tight truncate" :style="{ color: 'var(--color-text)' }">{{ i.name ?? '—' }}</p>
         </div>
         <p class="text-[11px] mb-3 truncate" :style="{ color: 'var(--color-text-tertiary)' }">{{ i.email ?? '' }}</p>
@@ -245,7 +254,7 @@ class="text-[10px] font-semibold uppercase tracking-wider px-1.5 py-0.5 rounded 
           </div>
           <div class="flex items-center justify-between flex-wrap gap-x-3 gap-y-0.5 text-[11px]" :style="{ color: 'var(--color-text-secondary)' }">
             <span :style="{ color: i.is_overdue ? 'var(--color-danger)' : 'var(--color-text-secondary)' }">
-              Due {{ fmtDate(i.due_at) }}<span v-if="i.is_overdue" class="font-semibold"> · Overdue</span>
+              {{ i.deferred ? 'No due date' : `Due ${fmtDate(i.due_at)}` }}<span v-if="i.is_overdue" class="font-semibold"> · Overdue</span>
             </span>
             <span>Issued {{ fmtDate(i.issued_at) }}</span>
           </div>

@@ -286,6 +286,11 @@ tbody tr:last-child td{border-bottom:0;}
 .payment-plan .schedule table{margin-top:10px;}
 .payment-plan .schedule td{padding:7px 0;}
 .payment-plan .schedule .c-item{font-weight:400;color:var(--body);}
+/* The deferred balance phase's tag — chrome, worded per locale. */
+.row-tag{display:inline-block;margin-left:6px;font-size:7.5px;font-weight:500;
+  letter-spacing:.14em;text-transform:uppercase;color:var(--primary);
+  background:var(--surface-strong);border-radius:999px;padding:2px 7px;
+  vertical-align:1px;}
 /* Pagination — an instalment / partner plan opens on a fresh page (modern
    break-* and legacy page-break-* spellings both set), its cards, rows and
    schedule never split, and a schedule that still overflows repeats its header
@@ -394,7 +399,7 @@ function tableHTML(
   const body = rows
     .map(
       (r) => `<tr>
-        <td class="c-item">${esc(r.title)}</td>
+        <td class="c-item">${esc(r.title)}${r.tag ? ` <span class="row-tag">${esc(r.tag)}</span>` : ""}</td>
         <td class="c-detail">${esc(r.detail)}</td>
         <td class="c-price">${priceCell(r, cur)}</td>
       </tr>`,
@@ -578,9 +583,12 @@ export function paymentPlanHTML(
 
   // A lump sum billed by phase: one row per phase. The phase label is the
   // founder's content (as authored); "Phase n", the share and money are chrome/data.
+  // The deferred balance phase carries a "Deferred" / "Tertunda" tag — its label
+  // still prints as written, and no phase prints a due date.
   if (phased) {
     const phaseRows: DetailRow[] = phases.map((p) => ({
       title: fmt(L.plan.phases.row, { n: p.n }),
+      tag: p.deferred ? L.plan.phases.deferred : undefined,
       detail: [p.label, `${Number.isInteger(p.pct) ? p.pct : p.pct.toFixed(2).replace(/0+$/, "")}%`].filter(Boolean).join(" · "),
       priceText: money(p.amount, cur),
     }));

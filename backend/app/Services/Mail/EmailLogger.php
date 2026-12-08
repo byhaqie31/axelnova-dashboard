@@ -4,6 +4,7 @@ namespace App\Services\Mail;
 
 use App\Mail\Contracts\LoggableEmail;
 use App\Models\EmailLog;
+use App\Models\EmailLogBody;
 use App\Support\Mail\EmailCatalog;
 use App\Support\Mail\MailRouteRecorder;
 use Illuminate\Database\Eloquent\Model;
@@ -13,6 +14,7 @@ use Illuminate\Support\Facades\Context;
 use Illuminate\Support\Str;
 use Symfony\Component\Mime\Email;
 use Symfony\Component\Mime\Header\IdentificationHeader;
+use Symfony\Component\Mime\Part\DataPart;
 use Throwable;
 
 /**
@@ -23,6 +25,9 @@ use Throwable;
  */
 class EmailLogger
 {
+    /** A body bigger than this (raw) isn't kept — no email of ours comes close. */
+    private const MAX_BODY_BYTES = 2_000_000;
+
     public function __construct(private readonly MailRouteRecorder $routes) {}
 
     public function recordSent(MessageSent $event): ?EmailLog
@@ -43,7 +48,7 @@ class EmailLogger
         $messageId = $header instanceof IdentificationHeader ? $header->getId() : null;
         $providerId = $event->sent->getMessageId();
 
-        return EmailLog::create($this->classify($mailable, $to->getAddress(), $related) + [
+        $log = EmailLog::create($this->classify($mailable, $to->getAddress(), $related) + [
             'to_email' => $to->getAddress(),
             'to_name' => $to->getName() ?: null,
             'subject' => $email->getSubject(),
@@ -57,6 +62,53 @@ class EmailLogger
             'sent_at' => now(),
             'status_changed_at' => now(),
         ]);
+
+        // The content is a bonus: if saving it fails, the log row still stands.
+        try {
+            $this->storeBody($log, $email);
+        } catch (Throwable $e) {
+            report($e);
+        }
+
+        return $log;
+    }
+
+    /**
+     * Save what the email said (Resend keeps it for only 30 days). One-time
+     * sign-in links are scrubbed first; attachments are listed, not stored.
+     */
+    private function storeBody(EmailLog $log, Email $email): void
+    {
+        [$html, $htmlRedacted] = EmailBodyRedactor::scrub($this->bodyString($email->getHtmlBody()));
+        [$text, $textRedacted] = EmailBodyRedactor::scrub($this->bodyString($email->getTextBody()));
+
+        $attachments = array_map(fn (DataPart $part) => [
+            'name' => $part->getFilename() ?? 'attachment',
+            'type' => $part->getMediaType().'/'.$part->getMediaSubtype(),
+            'size' => strlen($part->getBody()),
+        ], $email->getAttachments());
+
+        if ($html === null && $text === null && $attachments === []) {
+            return;
+        }
+
+        EmailLogBody::create([
+            'email_log_id' => $log->id,
+            'html' => $html !== null && strlen($html) <= self::MAX_BODY_BYTES ? $html : null,
+            'text' => $text !== null && strlen($text) <= self::MAX_BODY_BYTES ? $text : null,
+            'attachments' => $attachments ?: null,
+            'redacted' => $htmlRedacted || $textRedacted,
+        ]);
+    }
+
+    /** @param  resource|string|null  $body */
+    private function bodyString(mixed $body): ?string
+    {
+        if (is_resource($body)) {
+            $body = stream_get_contents($body);
+        }
+
+        return is_string($body) && $body !== '' ? $body : null;
     }
 
     /** A queued mailable (SendQueuedMailable) failed for the last time. */

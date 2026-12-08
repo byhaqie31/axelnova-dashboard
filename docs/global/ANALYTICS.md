@@ -1,130 +1,90 @@
-# Analytics (Phase B)
+# Analytics — month by month
 
-Traffic + engagement signals for the admin. Privacy-first by design: raw IPs are
-never stored, no cookie is needed for views, and likes are anonymous. Spans both
-apps — collection in the public frontend, aggregation in the Laravel backend,
-display in the `/admin/analytics` page + the dashboard tile.
+`/admin/analytics` reports the public site a month at a time, in the shape of an AWStats report: summary, monthly history, days of the month, weekdays, hours, pages, where visitors come from, devices / browsers / systems, countries, visit length — plus **Google Search** (what people searched, the pages Google showed, countries, devices, Discover). Founder-only (cockpit).
 
-> Status: **slices 1 & 2 shipped** (page views, likes). Slices 3 & 4 (service
-> interest, quote funnel) are scoped below but not yet built.
+It reads two sources:
 
----
+| Source | What it gives | How it arrives |
+|---|---|---|
+| **Our visit counter** — `page_views` | Views, visitors, visits, pages, sources, device / browser / system, country | The public site's beacon ([`pageview.client.ts`](../../frontend/app/plugins/pageview.client.ts)) on every public route → `POST /v1/track/page-view` |
+| **Google Search Console** — `search_console_stats` | Clicks, impressions, CTR, average position, per search / page / country / device; Web and Discover | Nightly `search-console:sync` at 06:00, re-pulling the last 5 days |
 
-## The model
+## The visit counter
 
-Two append-only-ish tables (migration `2026_05_08_010004_create_analytics_tables`):
+`TrackingController::pageView` stores one row per public page view: path, `ip_hash` (SHA-256 of the IP + app key; the address itself is never kept), user agent, referrer (`document.referrer`), and, since 2026-12:
 
-- **`page_views`** — `path`, `ip_hash`, `user_agent`, `referrer`, `viewed_at`.
-  One row per public page view. No `updated_at` (cheap inserts).
-- **`entity_likes`** — `entity_type` (`project` | `service_package`), `entity_id`,
-  `ip_hash`, `cookie_id`, `created_at`. Unique on
-  `(entity_type, entity_id, cookie_id)` → one like per browser per entity
-  (migration `2026_06_24_000005`; was hashed-IP, which collapsed everyone behind a
-  shared public IP into one identity — see Privacy). `ip_hash` is still recorded
-  for abuse/analytics but no longer gates the count.
+- **`device` / `browser` / `os`**, read from the user agent by [`UserAgentParser`](../../backend/app/Support/Analytics/UserAgentParser.php). It knows the browsers people actually use, plus the Facebook and Instagram in-app browsers; anything else is "Other". Rows from before then were filled in once by the migration.
+- **`country`**, from Cloudflare's `CF-IPCountry` header (two letters; unknown `XX` and Tor `T1` are dropped). This needs Cloudflare's IP Geolocation setting, which is on by default. Rows from before then have none, so the Countries card says "counted since …".
 
-**IP hashing** — [`App\Support\AnalyticsHash::forIp`](../../backend/app/Support/AnalyticsHash.php)
-returns `sha256(ip + app key)`. Stable (so unique-visitor page-view counts work
-over time) and one-way (raw IP never persisted).
+Admin and portal routes are never counted. Obvious robots are dropped on write. Robots that run JavaScript with a normal browser name still count, as with any script-based counter.
 
----
+### Visits — the AWStats rule
 
-## Slice 1 — Page views ✅
+[`MonthlyReport`](../../backend/app/Services/Analytics/MonthlyReport.php) walks a month's views per visitor in time order. **30 minutes with no page view ends a visit.** From visits come:
 
-**Collection.** [`frontend/app/plugins/pageview.client.ts`](../../frontend/app/plugins/pageview.client.ts)
-fires a fire-and-forget `POST /api/v1/track/page-view` on the initial load and
-every public SPA navigation. **`/admin` and `/portal` are never tracked.** Errors
-are swallowed.
+- **visits** and **pages per visit**;
+- **visit length** (first to last view). A one-page visit is 0 s, because there is no second page to time it by. Buckets run 0–30 s, 30 s–2 min, 2–5 min, 5–15 min, 15–30 min, 30 min +;
+- **entry / exit pages**;
+- **where visitors come from, counted once per visit.** The beacon repeats the landing referrer on every page of a visit, because `document.referrer` doesn't change on in-app navigation, so the old per-view referrer list counted a 5-page Google visit five times. Groups: Direct (no referrer, or our own site) · Search engines · AI assistants · Social media · Other websites. Hosts match whole domains (`reddit.com` is never `t.co`). AI is checked before search (`gemini.google.com` is not Google search). An `android-app://` referrer only matches app ids (the Google app is search, Gmail is not);
+- device / browser / system / country, taken from a visit's first view.
 
-**Write.** [`TrackingController::pageView`](../../backend/app/Http/Controllers/Api/V1/TrackingController.php)
-— validates `path`/`referrer`, hashes the IP, drops obvious bots by UA regex,
-inserts a row, returns `204`. Route is public + stateless under a generous
-throttle (`120/min` prod).
+**"Visitors" are distinct hashed addresses.** People sharing an office or phone network can count as one, and one person on a phone and a laptop counts as two. Every counter has some version of this.
 
-**Read.** [`Admin\AnalyticsController::overview`](../../backend/app/Http/Controllers/Api/V1/Admin/AnalyticsController.php)
-— `GET /api/v1/admin/analytics/overview?range=7d|30d` returns:
-```
-views: { total, unique, series:[{date,count}] }   # unique = distinct ip_hash
-topPaths:        [{path, count}]                    # window
-topReferrers:    [{referrer, count}]                # window
-topLikedProjects:[{id, name, likes}]                # all-time (slice 2)
-```
+The counter part of a month is cached: 10 minutes for the current month, 7 days for a finished one (`analytics:month:{Y-m}:v1`; bump the suffix if its shape changes).
 
-**Display.** [`/admin/analytics`](../../frontend/app/pages/admin/analytics/index.vue)
-— Page views + Unique visitors, an SVG bar chart with a 7d/30d toggle, Top pages,
-Top referrers. The dashboard "Page views (7d)" tile reads `views.total`
-best-effort (a failure leaves the tile as `—`, never breaks the dashboard).
+## Google Search Console
 
-**Marketer mirror.** `GET /api/v1/team/analytics/overview` (same controller,
-`role:founder,marketer` — engineers 403) feeds
-[`/team/analytics`](../../frontend/app/pages/team/analytics/index.vue), the
-workspace's read-only copy of the overview for the marketer role. The sibling
-[`/team/marketing`](../../frontend/app/pages/team/marketing/index.vue) page is
-a coming-soon placeholder for Threads analytics (the Threads API env keys are
-staged in `backend/.env.example`; no integration code yet).
+**Why it's needed.** Search engines stopped passing search words to websites years ago, so a log-based "search keyphrases" list now reads "not provided". Search Console is the only source of what people searched.
 
----
+**How it's read.** [`SearchConsoleClient`](../../backend/app/Services/Analytics/SearchConsoleClient.php) signs in as a **service account** with no Google SDK: a JWT signed with the account's private key (RS256, `openssl_sign`) is traded at `oauth2.googleapis.com/token` for a token (cached 50 minutes). It then reads `searchconsole.googleapis.com/webmasters/v3/sites/{property}/searchAnalytics/query` with `dataState: all`, paging 25,000 rows at a time. Scope: `webmasters.readonly`.
 
-## Slice 2 — Likes ✅
+**What's copied.** [`SearchConsoleSync`](../../backend/app/Services/Analytics/SearchConsoleSync.php) copies, per day, for **web**: `total`, `query`, `page`, `country`, `device`; for **discover**: `total`, `page`, `country`, `device` (Discover has no searches). For a span it **replaces** those days, so the nightly re-pull settles the last 5 days, which Google keeps revising, without duplicates. Rows that land on one key are merged (a query or URL longer than the 1,000 characters kept could otherwise collide).
 
-**Toggle.** [`LikesController::toggle`](../../backend/app/Http/Controllers/Api/V1/LikesController.php)
-— `POST /api/v1/likes/{type}/{id}` (public, throttled). Type allowlist
-`project` (service packages dropped likes in the 2026-10 catalog clean-up —
-`service_package` now 404s; its old `entity_likes` rows remain, unread); 404 if
-the entity doesn't exist. `cookie_id` is
-required. Deletes the existing like for this `cookie_id` or creates one; returns
-`{ liked, count }`.
+**`search_console_stats`** — `date`, `search_type` (web / discover), `dimension` (total / query / page / country / device), `key` (the query, page URL, ISO-3166 **alpha-3** country such as `mys`, or `MOBILE` / `DESKTOP` / `TABLET`; null for total), `key_hash` (sha1, for the unique index), `clicks`, `impressions`, `position_sum` (Google's average position × impressions, so any span averages correctly: `SUM(position_sum) / SUM(impressions)`), `synced_at`. Google keeps 16 months; this keeps everything it has copied.
 
-**Counts.** `Project` exposes a `likes()` `hasMany` (scoped to its entity type);
-the public controllers `withCount('likes')` and `ProjectResource` emits
-`likes_count`, so the public projects payload carries counts with no extra
-request. Service and package payloads carry no `likes_count`.
+**Delay.** Google's numbers run 2–3 days behind. The page shows "data to {latest date} · last copied {time}". A failed run is kept (`search_console:last_error` in the cache) and shown in red on the Google card until a run succeeds.
 
-**UI.** [`frontend/app/components/shared/LikeButton.vue`](../../frontend/app/components/shared/LikeButton.vue)
-— heart + count pill, optimistic toggle reconciled with the server response. The
-`liked` state is mirrored in `localStorage` (`axn_likes` map + an `axn_like_cookie`
-id) so the filled heart persists across visits without a lookup. That same
-`axn_like_cookie` id is sent as `cookie_id` and is the server's dedupe key. SSR-safe
-(starts unliked, hydrates on mount). Placed on `ProjectCard` (home + registry,
-top-right) and the project detail CTA row.
+**Clicks ≠ our search visits.** Google counts the click on its results page. Our counter misses someone who leaves before the page loads, or who blocks scripts. Trust Google's figures for search, and ours for what people do on the site.
 
-**Admin.** Overview adds an all-time `topLikedProjects` leaderboard, rendered as
-"Most-liked projects" on the analytics page.
+### Connecting it — the owner's steps
 
----
+1. **Google Cloud** (console.cloud.google.com): create a project (e.g. "Axel Nova Analytics"). Open **APIs & Services › Library**, enable **Google Search Console API**.
+2. **IAM & Admin › Service accounts › Create**, name it e.g. `search-console-reader`, no roles needed. Open it, **Keys › Add key › JSON**, and download the file. Note its email (`…@….iam.gserviceaccount.com`).
+3. **Search Console** › the `axelnovaventures.com` property › **Settings › Users and permissions › Add user**: the service account's email, permission **Restricted** (read-only).
+4. **On the VPS**, in `backend/.env.production`:
+   ```
+   GOOGLE_SEARCH_CONSOLE_PROPERTY=sc-domain:axelnovaventures.com
+   GOOGLE_SEARCH_CONSOLE_CREDENTIALS=<base64 of the JSON key: base64 -w0 key.json>
+   ```
+   Use `sc-domain:…` for a domain property (DNS-verified, as SEO-AND-DISCOVERY recommends), or the exact `https://axelnovaventures.com/` for a URL-prefix property. The credentials may also be the raw JSON or a path to the file inside the container. Recreate the backend and scheduler containers to pick it up.
+5. **Import the history once**, a date about 16 months back (earlier dates are clamped):
+   ```
+   docker compose -f docker-compose.prod.ghcr.yml exec backend php artisan search-console:sync --from=2025-08-01
+   ```
+   From then on the scheduler copies every night at 06:00. Without the env vars, the command prints "not connected yet" and exits cleanly, and the Google card shows these steps.
 
-## Privacy
+The VPS reaches Google's own hosts (`oauth2.googleapis.com`, `searchconsole.googleapis.com`) directly. They are not behind Cloudflare, unlike `api.resend.com` (see [DEPLOY.md](./DEPLOY.md)). If a run fails with a timeout, check that first.
 
-- No raw IP stored — only `sha256(ip + app key)`.
-- Page views need no cookie. Likes use a client-generated `cookie_id` (localStorage,
-  a random UUID — not tied to identity) for both the visitor's own UI continuity and
-  server-side dedupe. Per-browser dedupe is intentionally chosen over hashed-IP so
-  people sharing a public IP (home WiFi, office NAT, mobile CGNAT) each get their
-  own like instead of toggling each other's off.
-- Bots are filtered on write so counts reflect humans.
-- Fits the existing `/legal/cookies` + privacy pages.
+## API
 
----
+All `Sanctum (cockpit)`:
 
-## Roadmap — remaining slices
+| Route | Returns |
+|---|---|
+| `GET /v1/admin/analytics/report?month=Y-m` | One month: `summary`, `previous` (summary of the month before), `search` (+ `previous`), `days`, `weekdays` (average views), `hours` (app time, Asia/Kuala_Lumpur), `pages` (views / entries / exits, top 25), `sources.groups` + `sources.sites`, `devices`, `browsers`, `systems`, `countries` (`since`, `rows`, `unknown`), `durations`, `liked_projects`, `months` (every month with data, newest first), `search_status`. Default month: the current one; a future month is a 422 |
+| `GET /v1/admin/analytics/history?months=12` | The last 3–24 months, oldest first: views, visitors, visits, clicks, impressions |
+| `GET /v1/admin/analytics/search?month=&type=web\|discover&dimension=query\|page\|country\|device&page=` | One breakdown, 25 a page, by clicks then impressions: `key`, `label` (country names via PHP intl), `clicks`, `impressions`, `ctr`, weighted `position`; plus `status` (`configured`, `last_synced_at`, `latest_date`, `last_error`). Discover takes no `query` |
 
-### Slice 3 — Service interest (not built)
-Tie page-view data to service packages so the admin sees which packages draw
-attention. Likely: count views whose `path` maps to a package (e.g. `/services`
-+ the package slug / a `/services/[slug]` route if added). Packages have no likes
-any more, so views (and quote-builder starts) are the signal. Surface as a
-"Service interest" table on the analytics page (replace the Soon card): package ·
-views. Backend: extend `overview()` (or a dedicated method) with a
-`serviceInterest` array joining `page_views` (by path) to `service_packages`.
+`GET /v1/admin/analytics/overview?range=` (the dashboard's Traffic card, and the team portal) and `/analytics/attribution` are unchanged.
 
-### Slice 4 — Quote funnel (not built)
-Conversion ratio: views of `/quote` → quote starts → submitted leads. Sources:
-`page_views` (path `/quote`) for the top of funnel, and `quote_requests` /
-`inquiries` for submissions. May need a lightweight "quote started" beacon event
-(e.g. first interaction on `/quote`) to capture the middle step — decide whether
-to add an event type to `page_views` (e.g. a `path` sentinel like
-`/quote#started`) or a small events table. Surface as a 3-stage funnel on the
-analytics page (replace the Soon card).
+## Frontend
 
-> Both slices are additive — no schema change required for slice 3; slice 4 may
-> want a way to record the "started" step. Keep the same privacy posture.
+[`pages/admin/analytics/index.vue`](../../frontend/app/pages/admin/analytics/index.vue): the month switcher (‹ `AdminSelect` ›, newest first, `?month=` in the URL), then the cards: summary (arrows compare with the month before; for position, down is good), monthly history (click a month to open it), days of the month, weekdays + hours, **Google Search** (`AdminAnalyticsSearchPanel`), pages, sources, devices / browsers / systems, countries, visit length, most-liked projects. Components: [ADMIN-COMPONENTS.md § Analytics](../frontend/ADMIN-COMPONENTS.md#analytics--componentsadminanalytics). Charts follow [UI-STANDARDS § Chart series](../frontend/UI-STANDARDS.md#chart-series): one series in `--chart-primary`, values on hover / tap, every figure also in a list or table.
+
+## Not covered
+
+Hits, bandwidth, file types, robot visits and HTTP status codes exist only in server logs. The counter runs in the visitor's browser and never sees them.
+
+## Tests
+
+`tests/Unit/Analytics/` (user agents, source groups), `tests/Feature/Analytics/MonthlyReportTest.php` (visits, sources once per visit, days / weekdays / hours, comparison, history, months, tracking), `SearchConsoleSyncTest.php` (the signed sign-in, every breakdown, paging, re-pull replaces, merging, not connected, failures shown, the admin breakdown). `frontend/app/utils/analyticsReport.test.ts`.

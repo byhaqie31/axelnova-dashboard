@@ -23,6 +23,33 @@ env:
   IMAGE_PREFIX: ghcr.io/byhaqie31
 
 jobs:
+  # Every successful deploy of main is one RELEASE: vMAJOR.MINOR.PATCH, bumped
+  # from the merged commit's conventional title (feat → minor, `!` / BREAKING
+  # CHANGE → major, anything else → patch). Computed first so the frontend image
+  # can show it in the admin; tagged only once the deploy succeeded (`release`
+  # job below). Rules: .github/scripts/next-version.sh, docs/global/DEPLOY.md.
+  version:
+    name: Next release version
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    outputs:
+      version: ${{ steps.next.outputs.version }}
+      release: ${{ steps.next.outputs.release }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          fetch-tags: true
+
+      - name: Compute next version
+        id: next
+        env:
+          # Passed as data, never interpolated into the script.
+          COMMIT_MESSAGE: ${{ github.event.head_commit.message }}
+        run: .github/scripts/next-version.sh
+
   build-backend:
     name: Build + push backend image
     runs-on: ubuntu-latest
@@ -56,6 +83,7 @@ jobs:
 
   build-frontend:
     name: Build + push frontend image
+    needs: [version]
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
@@ -82,6 +110,12 @@ jobs:
           tags: |
             ghcr.io/byhaqie31/axelnova-dashboard-frontend:latest
             ghcr.io/byhaqie31/axelnova-dashboard-frontend:sha-${{ github.sha }}
+            ghcr.io/byhaqie31/axelnova-dashboard-frontend:${{ needs.version.outputs.version }}
+          # Baked into the build — the admin's profile menu shows "v1.4.0 · release 12".
+          build-args: |
+            APP_VERSION=${{ needs.version.outputs.version }}
+            APP_RELEASE=${{ needs.version.outputs.release }}
+            APP_COMMIT=${{ github.sha }}
           cache-from: type=gha,scope=frontend
           cache-to: type=gha,mode=max,scope=frontend
 
@@ -144,3 +178,26 @@ jobs:
             echo ""
             echo "=== prune dangling images ==="
             docker image prune -f
+
+  # Only a deploy that went live counts as a release: tag the commit and publish
+  # a GitHub Release with notes generated from the merged PRs. A failed deploy
+  # tags nothing, so the next run reuses the same version.
+  release:
+    name: Tag release
+    needs: [version, deploy]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - name: Create tag + GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          VERSION: ${{ needs.version.outputs.version }}
+          RELEASE: ${{ needs.version.outputs.release }}
+        run: |
+          gh release create "$VERSION" \
+            --repo "$GITHUB_REPOSITORY" \
+            --target "$GITHUB_SHA" \
+            --title "$VERSION · release $RELEASE" \
+            --generate-notes

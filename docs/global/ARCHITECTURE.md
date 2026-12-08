@@ -53,13 +53,14 @@ axelnova-dashboard/
 | `quotation_revisions` | Numbered revisions (R1, R2 …) of a quotation family — status (`draft/sent/accepted/superseded/rejected/expired/discarded`), `change_reason`, `replaces_revision_id`, own `public_token`, the content snapshot (`document`, `form_payload`, `estimate_*`, `locale`, `addons` JSON) and lifecycle dates. `quotations.current_revision_id` points at the current one; the `quotations` row mirrors its content |
 | `order_care_plans` | Care Plan coverage periods per order (`included` / `separate`, monthly RM, `starts_on` / `ends_on`, `ended_at`) — closed and reopened on supersede so no month is billed twice or skipped |
 
-`orders` gained `current_revision_id`, `revised_at`, `schedule_netting`, `revision_flags`; `invoices` gained `revision_id`, `void_reason`, `care_period` and the `adjustment` / `phase` / `care_plan` types.
+`orders` gained `current_revision_id`, `revised_at`, `schedule_netting`, `revision_flags`; `invoices` gained `revision_id`, `void_reason`, `care_period` and the `adjustment` / `phase` / `care_plan` types. `invoices.deferred` (bool, default false) marks the deferred balance phase's invoice — no due date, never overdue ([PAYMENTS-LEDGER.md § Deferred balance](./PAYMENTS-LEDGER.md#deferred-balance)).
 
 ### Analytics (Phase B — see [ANALYTICS.md](./ANALYTICS.md))
 
 | Table | Purpose |
 |-------|---------|
-| `page_views` | Append-only public page-view log (hashed IP, path, referrer, UA). Bots dropped on write |
+| `page_views` | Append-only public page-view log (hashed IP, path, referrer, UA; since 2026-12 also `country` from Cloudflare's `CF-IPCountry` and `device` / `browser` / `os` read from the UA). Bots dropped on write. Split into visits (30 quiet minutes) by the monthly report — [ANALYTICS.md](./ANALYTICS.md) |
+| `search_console_stats` | Our copy of Google Search Console, synced nightly: per `date` × `search_type` (web / discover) × `dimension` (total / query / page / country / device) × `key` — clicks, impressions, `position_sum` (position × impressions, for weighted averages). Days are replaced on re-pull. [ANALYTICS.md](./ANALYTICS.md) |
 | `entity_likes` | Anonymous likes per entity (`project` / `service_package`), deduped per browser by `cookie_id` (hashed IP recorded for abuse/analytics) |
 
 ### Payments ledger (see [PAYMENTS-LEDGER.md](./PAYMENTS-LEDGER.md))
@@ -80,7 +81,8 @@ axelnova-dashboard/
 
 | Table | Purpose |
 |-------|---------|
-| `email_logs` | One row per email that left (or finally failed to leave) the dashboard: catalog `type`, `audience`, the record it's about (`related_type` short alias + `related_id`), recipient, subject, `route` (resend / hostinger), forward-only `status` (sent → delayed → delivered → bounced/failed → complained) advanced by the Resend webhook, our `message_id` + Resend's `provider_id`, `triggered_by` user, `alerted_at`. No bodies stored |
+| `email_logs` | One row per email that left (or finally failed to leave) the dashboard: catalog `type`, `audience`, the record it's about (`related_type` short alias + `related_id`), recipient, subject, `route` (resend / hostinger), forward-only `status` (sent → delayed → delivered → bounced/failed → complained) advanced by the Resend webhook, our `message_id` + Resend's `provider_id`, `triggered_by` user, `alerted_at`. The content is in `email_log_bodies` |
+| `email_log_bodies` | What each email said, saved as it left (since 2026-12): compressed `html` / `text`, `attachments` (name, type, size only), `redacted` (a one-time sign-in link was scrubbed). One per `email_logs` row (unique FK, cascade) — see [EMAIL-SYSTEM.md § Saved content](./EMAIL-SYSTEM.md#saved-content-email_log_bodies) |
 | `access_tokens` | One-time set-up / reset links (email Phase 2 — see [EMAIL-SYSTEM.md](./EMAIL-SYSTEM.md#credential-links-phase-2)). `account_type` (`user` \| `external_account`) + `account_id`, `purpose` (`setup` 72h \| `reset` 60 min), `surface` (`team` \| `partner` \| `admin` — which page the link opens; `admin` requires a founder at redeem), unique `token_hash` (SHA-256 — the raw token only ever lives in the email), `expires_at`, `used_at` (claimed atomically, single use). Issuing a link deletes the account's earlier unused link of the same purpose; using one (or deactivating the teammate) deletes all its other unused links. Written only by `App\Services\Auth\AccessLinks` |
 
 ### Team workspace (portal restructure, Task 5/6/7)
@@ -145,8 +147,22 @@ POST /v1/auth/access-links/{token}   Public, throttled — {secret, secret_confi
 # Email (see EMAIL-SYSTEM.md)
 POST /v1/webhooks/resend             Public, Svix-signed (RESEND_WEBHOOK_SECRET), 600/min — Resend
                                      delivery reports advance email_logs.status forward-only
+GET  /v1/admin/analytics/report      Sanctum (cockpit) — one month (?month=Y-m): our counter split into visits +
+                                     Google's figures, months list, sync status (ANALYTICS.md)
+GET  /v1/admin/analytics/history     Sanctum (cockpit) — last 12 months: views, visitors, visits, clicks, impressions
+GET  /v1/admin/analytics/search      Sanctum (cockpit) — one Search Console breakdown (?month&type&dimension&page)
+GET  /v1/admin/dashboard/counts      Sanctum (cockpit) — overview figures (cached 60s): quotes, orders,
+                                     inquiries, views, open / overdue invoices (count + RM unpaid),
+                                     deferred_balance_myr
+GET  /v1/admin/dashboard/next        Sanctum (cockpit) — "What's next": {items[{key, group money|sales|
+                                     other, tone danger|warning|info, kind, title, detail, amount_myr,
+                                     date, url}], counts}; most urgent first, not cached
 GET  /v1/admin/emails                Sanctum (cockpit) — email history: ?related_type=&related_id=
-                                     or ?email= ; newest first, 25/page (AdminEmailHistory panel)
+                                     or ?email= ; newest first, 25/page (AdminEmailHistory panel);
+                                     neither = every email ever sent (/admin/emails) — ?status=
+                                     (or problems) &route= &audience= &search=
+GET  /v1/admin/emails/{id}/content   Sanctum (cockpit) — the saved email {html, text, attachments,
+                                     redacted}; 404 for one sent before content capture
 POST /v1/admin/team-session          Cockpit — exchanges the admin session for a fresh workspace
                                      token (the admin→team direct sign-in; audited per call)
 
@@ -389,6 +405,10 @@ Public marketing routes (`/`, `/about`, `/company`, `/contact`, `/services{,/**}
 /admin/login          Admin auth (+ "Forgot password?" → /admin/forgot)
 /admin/forgot         Founder account recovery — POST /v1/admin/forgot-password (generic response)
 /admin/reset-password One-time reset link landing (?token=) — shared AccessLinkForm
+/admin/more           The phone's More tab — page search, account + Settings, every module and page
+                      (Pages = Website / Team / Partners, new tab), Sign out, live release (works on desktop too)
+/admin/settings       Preferences for this device — the phone bottom bar's three modules (axn_admin_mobile_tabs
+                      cookie) and installing the admin as an app (public/favicon/admin.webmanifest, /admin scope)
 /admin/leads          Lead list (Sanctum-protected)
 /admin/leads/[id]     Lead detail + actions
 /admin/users          Team provisioning — create (marketer|engineer only; founder not creatable from
