@@ -10,6 +10,8 @@ use Illuminate\Validation\Rule;
  * via the token link; `general` mints an order-less link for anyone (client,
  * prospect, partner — email optional, sent only when present); `log` records
  * feedback the founder already received offline, scores entered directly.
+ * Logging consent (permission the client gave on WhatsApp, a call …) needs the
+ * same two things the client form demands: the name they approved and a quote.
  */
 class AdminFeedbackStoreRequest extends FormRequest
 {
@@ -21,6 +23,7 @@ class AdminFeedbackStoreRequest extends FormRequest
     public function rules(): array
     {
         $isLog = $this->input('mode') === 'log';
+        $consents = fn () => $this->boolean('publish_consent');
 
         return [
             'mode' => ['required', 'in:request,general,log'],
@@ -48,14 +51,22 @@ class AdminFeedbackStoreRequest extends FormRequest
             'rating_delivery' => ['nullable', 'integer', 'between:1,5'],
             'rating_value' => ['nullable', 'integer', 'between:1,5'],
             'nps' => ['nullable', 'integer', 'between:0,10'],
-            'praise' => ['nullable', 'string', 'max:2000'],
+            'praise' => [Rule::requiredIf($consents), 'nullable', 'string', 'max:2000'],
             'improve' => ['nullable', 'string', 'max:2000'],
 
             'publish_consent' => ['boolean'],
-            'attribution_name' => ['nullable', 'string', 'max:255'],
+            'attribution_name' => [Rule::requiredIf($consents), 'nullable', 'string', 'max:255'],
             'attribution_role' => ['nullable', 'string', 'max:255'],
             'featured' => ['boolean'],
             'sort_order' => ['nullable', 'integer', 'min:0'],
+        ];
+    }
+
+    public function messages(): array
+    {
+        return [
+            'attribution_name.required' => 'Add the name the client approved to publish under (or turn consent off).',
+            'praise.required' => 'Add the quote the client agreed to publish (or turn consent off).',
         ];
     }
 }

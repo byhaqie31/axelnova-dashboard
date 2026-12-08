@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -60,6 +61,47 @@ class Feedback extends Model
             'reviewed_at' => 'datetime',
             'published_at' => 'datetime',
         ];
+    }
+
+    /**
+     * What this review still lacks to appear on the public testimonial wall:
+     * any of `consent`, `attribution_name`, `praise`. Empty = it can be shown.
+     * The wall prints the client's words under the name they approved, so a
+     * review missing either has nothing honest to show, consent or not.
+     *
+     * @return list<'consent'|'attribution_name'|'praise'>
+     */
+    public function wallBlockers(): array
+    {
+        return array_keys(array_filter([
+            'consent' => ! $this->publish_consent,
+            'attribution_name' => blank($this->attribution_name),
+            'praise' => blank($this->praise),
+        ]));
+    }
+
+    /** Published AND complete — exactly the rows the public wall shows. */
+    public function isOnWall(): bool
+    {
+        return $this->status === 'published' && $this->wallBlockers() === [];
+    }
+
+    /** isOnWall() for the row as it was before the current save (originals are synced only after `saved`). */
+    public function wasOnWall(): bool
+    {
+        return $this->getOriginal('status') === 'published'
+            && (bool) $this->getOriginal('publish_consent')
+            && filled($this->getOriginal('attribution_name'))
+            && filled($this->getOriginal('praise'));
+    }
+
+    /** The query form of isOnWall() — the public feed's only filter. */
+    public function scopeOnWall(Builder $query): Builder
+    {
+        return $query->where('status', 'published')
+            ->where('publish_consent', true)
+            ->whereRaw("TRIM(COALESCE(attribution_name, '')) <> ''")
+            ->whereRaw("TRIM(COALESCE(praise, '')) <> ''");
     }
 
     /** Unguessable page credential — uniqueness-checked against ALL rows (soft-deleted included). */

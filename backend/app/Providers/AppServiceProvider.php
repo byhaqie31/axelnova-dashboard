@@ -50,7 +50,7 @@ class AppServiceProvider extends ServiceProvider
         // The ledger's only writer of derived paid caches.
         Payment::observe(PaymentObserver::class);
 
-        // Testimonial-wall cache invalidation (public_testimonials_v1).
+        // Testimonial-wall feed cache (public_testimonials_v2) + page-cache purge.
         Feedback::observe(FeedbackObserver::class);
 
         // Public page-cache purge — a published blog change shows instantly.

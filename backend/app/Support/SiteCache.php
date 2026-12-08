@@ -18,7 +18,8 @@ use Throwable;
  * swr window is the fallback: a page older than 5 minutes is served stale ONCE
  * more and re-rendered behind that visit, so it is current from the next one.
  *
- * Callers: BlogPostObserver (live posts) and the catalogue observers — service
+ * Callers: BlogPostObserver (live posts), FeedbackObserver (reviews that are
+ * or were on the testimonial wall) and the catalogue observers — service
  * categories / packages that are or were Live, add-ons, scope fields, pricing.
  */
 class SiteCache

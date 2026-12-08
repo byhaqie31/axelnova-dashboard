@@ -8,20 +8,24 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Facades\Cache;
 
 /**
- * The public testimonial wall feed. Only reviews that are BOTH published by an
- * admin AND consented by the client appear, and only the wall-safe fields are
- * exposed. Cached 1h; FeedbackObserver clears the key on every save/delete.
+ * The public testimonial wall feed. Only reviews that are published by an
+ * admin, consented by the client, AND complete (the name they approved + a
+ * quote — Feedback::scopeOnWall) leave the server; a row the wall can't show
+ * is never sent, because the feed also lands in the home page's SSR payload.
+ * Only the wall-safe fields are exposed. Cached 1h; FeedbackObserver clears
+ * the key on every save/delete.
  */
 class PublicTestimonialsController extends Controller
 {
-    public const CACHE_KEY = 'public_testimonials_v1';
+    // v2: the feed gained the completeness filter — the bump drops any v1 entry
+    // still holding incomplete rows the moment this deploys.
+    public const CACHE_KEY = 'public_testimonials_v2';
 
     public function index(): JsonResponse
     {
         $testimonials = Cache::remember(self::CACHE_KEY, 3600, function () {
             return Feedback::query()
-                ->where('status', 'published')
-                ->where('publish_consent', true)
+                ->onWall()
                 ->orderByDesc('featured')
                 ->orderBy('sort_order')
                 ->orderByDesc('published_at')
