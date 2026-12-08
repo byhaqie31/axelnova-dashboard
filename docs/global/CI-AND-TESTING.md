@@ -4,9 +4,15 @@ Quality and security gates for the monorepo. Two PR workflows plus the deploy pi
 
 | Workflow | Trigger | What it proves |
 |---|---|---|
-| [ci.yml](../../.github/workflows/ci.yml) | PR → main | Code quality + security: backend Pint/PHPUnit/composer-audit, frontend ESLint/vue-tsc/vitest/npm-audit |
+| [ci.yml](../../.github/workflows/ci.yml) | PR → main | Code quality + security: backend Pint/PHPUnit/composer-audit, frontend ESLint/vue-tsc/vitest/npm-audit, and a gitleaks secret scan of the PR's commits |
 | [build-check.yml](../../.github/workflows/build-check.yml) | PR → main | Both Docker images still build |
-| [deploy.yml](../../.github/workflows/deploy.yml) | merge → main | Ships to the VPS (see [DEPLOY.md](./DEPLOY.md)) |
+| [deploy-ghcr.yml](../../.github/workflows/deploy-ghcr.yml) | merge → main | Builds + pushes the images, ships to the VPS, tags the release (see [DEPLOY.md](./DEPLOY.md)) |
+| [deploy.yml](../../.github/workflows/deploy.yml) | manual only | Legacy build-on-VPS path, kept as a rollback |
+
+All five PR checks are **required** on `main`. Every workflow declares
+least-privilege `permissions:` and pins its actions to commit SHAs — the
+secret scan, its allowlist rules and the workflow-hardening rules live in
+[SECURITY.md](./SECURITY.md).
 
 ## Backend tests (PHPUnit)
 
