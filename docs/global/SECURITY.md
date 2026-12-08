@@ -47,6 +47,7 @@ Every PR to `main` runs these; all must pass before merge (required checks):
 |---|---|---|
 | `Backend (pint + phpunit + audit)` | [ci.yml](../../.github/workflows/ci.yml) | Broken behaviour, style drift, known-CVE PHP packages (`composer audit`) |
 | `Frontend (eslint + typecheck + audit)` | ci.yml | Broken UI code, type errors, known-CVE production npm packages (`audit-ci`) |
+| `Connector (typecheck + bundle + audit)` | ci.yml | A broken MCP connector (Worker) — type errors, a bundle that won't build, known-CVE production npm packages |
 | `Secret scan (gitleaks)` | ci.yml | A secret in any of the PR's new commits |
 | `Build backend image` / `Build frontend image` | [build-check.yml](../../.github/workflows/build-check.yml) | A merge that would fail to build and deploy |
 
@@ -94,7 +95,7 @@ genuinely not a secret:
 
   | Workflow / job | Token permissions |
   |---|---|
-  | ci.yml, build-check.yml, deploy-connector.yml | `contents: read` |
+  | ci.yml (all four jobs), build-check.yml, deploy-connector.yml | `contents: read` |
   | deploy-ghcr.yml → `build-backend`, `build-frontend` | `contents: read`, `packages: write` (push images) |
   | deploy-ghcr.yml → `release` | `contents: write` (tag + GitHub Release) |
   | deploy-ghcr.yml → `deploy`, deploy.yml | none — they only SSH to the VPS |
@@ -119,7 +120,7 @@ genuinely not a secret:
 | Setting | State |
 |---|---|
 | Branch protection on `main` | PR-only, force-push and deletion blocked, enforced for admins |
-| Required status checks on `main` | The five checks in [The PR gates](#the-pr-gates) |
+| Required status checks on `main` | The six checks in [The PR gates](#the-pr-gates) |
 | Secret scanning + push protection | On |
 | Dependabot **alerts** | On — notifications only. Dependabot update PRs stay off (owner's choice); fix a flagged package by a targeted bump |
 | Default `GITHUB_TOKEN` permissions | Read-only — switched **after** the first deploy with explicit `permissions:` blocks (switching first would have broken the deploy) |

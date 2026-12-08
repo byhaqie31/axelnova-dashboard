@@ -4,6 +4,7 @@ name: CI
 # build-check.yml (which only proves the Docker images build):
 #   backend  → Pint (style), PHPUnit against MySQL 8, composer audit (CVEs)
 #   frontend → ESLint, vue-tsc typecheck, audit-ci over npm audit (prod deps, high+, allowlist)
+#   connector → tsc typecheck, a dry-run Worker bundle, npm audit (prod deps, high+)
 #   secrets  → gitleaks over the PR's new commits (.gitleaks.toml)
 # Both jobs always run — the repos are small and skipped-job/required-check
 # interactions on path filters cause more pain than the minutes saved.
@@ -111,6 +112,42 @@ jobs:
       # (with reasons + re-check notes) lives in frontend/audit-ci.jsonc.
       - name: npm audit (audit-ci)
         run: npx audit-ci --config audit-ci.jsonc
+
+  # The MCP connector (Cloudflare Worker) ships on merge via deploy-connector.yml,
+  # so it gets the same gate as the apps. The dry-run bundle is the check that
+  # matters most: a dependency can typecheck yet fail to bundle (agents 0.35's
+  # `agents/mcp` needs @modelcontextprotocol/server at build time).
+  connector:
+    name: Connector (typecheck + bundle + audit)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: connector
+
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: connector/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Typecheck (tsc)
+        run: npm run typecheck
+
+      # Bundles exactly as `wrangler deploy` would, without credentials or upload.
+      - name: Bundle (wrangler dry-run)
+        run: npx wrangler deploy --dry-run --outdir "$RUNNER_TEMP/connector-bundle"
+
+      # Production dependencies only, high and above — same policy as the
+      # frontend. Fix by bumping the flagged package (docs/global/SECURITY.md).
+      - name: npm audit
+        run: npm audit --omit=dev --audit-level=high
 
   secrets:
     name: Secret scan (gitleaks)
