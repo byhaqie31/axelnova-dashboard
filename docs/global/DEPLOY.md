@@ -141,11 +141,12 @@ The cache lives in the Nuxt server process (Nitro storage), **not** at Cloudflar
 
 **How `swr` really behaves** (Nitro 2.13, `runtime/internal/cache.mjs`): an entry older than its window is still served **once more** — to the first visitor after it expired — while the page re-renders behind that request; the next visitor gets the fresh copy. There is no upper bound: on a quiet site that first visitor can get a page hours old. A cache-busting query string does render fresh (the query is part of the key), but in-site navigation loads `/<path>/_payload.json?_b=<build>` without it, and the footer on every other cached page still lists the old services. So changes rely on the purge below, not on the window.
 
-**On-demand purge (blog + catalogue).** A visible change must not wait on swr, so `App\Support\SiteCache` calls `POST /_cache/purge` on the frontend container ([server/routes/_cache/purge.post.ts](../../frontend/server/routes/_cache/purge.post.ts)) once, after the response. Callers:
+**On-demand purge (blog + catalogue + testimonials).** A visible change must not wait on swr, so `App\Support\SiteCache` calls `POST /_cache/purge` on the frontend container ([server/routes/_cache/purge.post.ts](../../frontend/server/routes/_cache/purge.post.ts)) once, after the response. Callers:
 
 - `BlogPostObserver` — publish, unpublish, and any edit/delete/restore of a live post (draft edits don't).
 - `ServiceCategoryObserver` / `ServicePackageObserver` — any create, edit, hide, make-live, move or delete of a service or package that **is or was Live** (a package counts as Live only while its service is), from the admin or the MCP. Edits to Hidden drafts — everything the MCP connector does — change nothing public and don't purge.
 - `ServiceAddonObserver` / `ServiceScopeFieldObserver` / `PricingConfigObserver` — any change (the `/services` estimator prices from them).
+- `FeedbackObserver` — publish, unpublish, and any edit/delete/restore of a review that **is or was on the homepage testimonial wall** (`Feedback::isOnWall()`); moderating reviews the wall never showed doesn't purge.
 
 It drops **every** cached page and payload (the homepage lists the latest posts, every footer lists the services; the rest just re-render on their next visit). Guarded by a shared secret — a missing or wrong token gets a 404. If either side is unconfigured it's a no-op, and a failed call is only logged (`Site cache purge failed …` in the Laravel log): the page then catches up through swr — current from the second visit after the 300s window. One-time VPS setup (secrets never go in git) — **set up in production on 2026-09-29**. Run from `~/axelnova-dashboard`; the token is generated on the server and written to both files without being printed:
 

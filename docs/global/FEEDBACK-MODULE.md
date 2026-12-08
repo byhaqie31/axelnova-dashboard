@@ -5,6 +5,12 @@ module, and a consent-gated testimonial wall on the public site. One review
 per order, nothing auto-publishes, and the client's words never appear
 publicly without their explicit permission.
 
+**Consent stays opt-in — deliberately never compulsory or pre-ticked.** The
+form promises *"Nothing is published without your permission"* and the wall
+says *"published only with each client's permission"*; a consent the client
+can't refuse would make both untrue (and costs honest reviews). We make
+saying yes easy instead — name prefilled, live card preview (below).
+
 ---
 
 ## Data model
@@ -19,7 +25,7 @@ One table — `feedback` (soft-deletes). `ORDERS ||--o| FEEDBACK : "reviewed by"
 | Snapshot | `name`, `email`, `project_label` | Display copies taken at create time (from the order's client in request mode) |
 | Scores | `overall` (1–5), `rating_design` / `rating_communication` / `rating_delivery` / `rating_value` (1–5), `nps` (0–10) | Only `overall` is required on submit. Accessors: `average_rating` (mean of non-null dimensions, 1dp), `nps_bucket` (`promoter` ≥9 / `passive` 7–8 / `detractor` ≤6) |
 | Text | `praise`, `improve` | "What we got right" / "where to improve", max 2000 chars each |
-| Consent | `publish_consent`, `attribution_name`, `attribution_role` | Attribution name is **required only when consent is on** (the wall needs a byline) |
+| Consent | `publish_consent`, `attribution_name`, `attribution_role` | Consent on ⇒ **attribution name AND `praise` required** on every writer (client form, admin log mode, admin edit) — the wall prints those words under that name, so consent to publish nothing is refused. Role optional |
 | Lifecycle | `status`, `source`, `featured`, `sort_order` | See below. `source`: `admin` for both admin create modes; `self_serve` is the default reserved for a future public-initiated flow |
 | Audit | `submitted_at`, `reviewed_at`, `published_at` | Submit locks resubmission; first admin open of a pending row stamps `reviewed_at`; first publish stamps `published_at` (kept across archive → republish) |
 
@@ -33,10 +39,22 @@ pending ──→ approved ──→ published
 
 - Client submissions **always** land (and stay) `pending` — an admin reviews
   every word before anything is visible.
-- **Publish gate:** transitioning to `published` requires
-  `publish_consent = true`. Enforced server-side in
+- **Publish gate — nothing is published only to be hidden.** A published
+  review must be one the wall can show: `publish_consent` + `attribution_name`
+  + `praise` ([`Feedback::wallBlockers()`](../../backend/app/Models/Feedback.php)
+  lists what's missing). Enforced server-side in
   [`Admin\FeedbackController::guardTransition()`](../../backend/app/Http/Controllers/Api/V1/Admin/FeedbackController.php)
-  on **both** write paths (`POST /status` and `PUT`), returning 422 without it.
+  on **both** write paths (`POST /status` and `PUT`) — 422 naming what's
+  missing, plus a `missing` array. `PUT` judges the row **as the save would
+  leave it**, so a published review can't be edited out of shape either
+  (consent off, name cleared): archive it first, then change it.
+- **The admin consent toggle is for permission given elsewhere** (WhatsApp, a
+  call) — never to override a client who left it off. Switching it on needs
+  the name they approved and a quote (validated on the post-save row by
+  `AdminFeedbackUpdateRequest::after()`). Before 2026-12 the toggle needed
+  neither, and three prod reviews were published consented-but-nameless —
+  the wall hid them silently. Such legacy rows show *Hidden from homepage* in
+  the admin list and a warning on their detail page saying what's missing.
 - `published_at` stamps once; archive → republish keeps the original date.
 
 ## Token flow
@@ -56,6 +74,10 @@ pending ──→ approved ──→ published
 3. The client opens `/feedback/{token}` — `layout: false`, `noindex`, in the
    sitemap exclude list. `GET /v1/feedback/{token}` returns only the shell
    (name, project label, already-submitted flag); unknown tokens 404.
+   Turning on *"You may publish my words"* prefills *Publish under this name*
+   with their first name (editable, never overwrites typing), marks *What did
+   we get right?* required, and shows a **live preview** — the exact home-page
+   card (`TestimonialCard`) with their words, name, role and the project label.
 4. `POST /v1/feedback/{token}` writes the scores **once** — a second submit is
    refused 409 (`submitted_at` is the lock). Throttled **5/hour/IP in
    production** (env-aware, own throttle group — mirrors the quote-funnel
@@ -65,11 +87,11 @@ pending ──→ approved ──→ published
 
 | Endpoint | Purpose |
 |---|---|
-| `GET /v1/admin/feedback` | List — search (ref/name/email), status filter, paginated, plus a `stats` block (total / pending / published / avg overall) for the index tiles |
+| `GET /v1/admin/feedback` | List — search (ref/name/email), status filter, paginated, plus a `stats` block (total / pending / published / `on_wall` — what the homepage actually shows / avg overall) for the index tiles. Rows carry `wall_blockers` + `on_wall` |
 | `POST /v1/admin/feedback` | Create — `mode=request` (order-anchored, client snapshotted), `mode=general` (order-less link for anyone, email optional) or `mode=log` (offline feedback, scores entered directly, born submitted). `send_email` default true; emails go out only when the row has an address |
 | `GET /v1/admin/feedback/{id}` | Detail; stamps `reviewed_at` on first open of a pending row |
 | `PUT /v1/admin/feedback/{id}` | Edit/moderate (attribution, label, featured, consent, sort order; status passes the same publish guard) |
-| `POST /v1/admin/feedback/{id}/status` | Transition (consent-gated publish) |
+| `POST /v1/admin/feedback/{id}/status` | Transition (publish needs consent + name + quote) |
 | `DELETE /v1/admin/feedback/{id}` | Soft delete |
 
 Ordering uses the shared [`SortOrder`](../../backend/app/Support/SortOrder.php)
@@ -80,17 +102,26 @@ record); only attribution/label/flags are editable after creation.
 ## Testimonial wall
 
 - `GET /v1/testimonials` — public, **cached 1h** under
-  **`public_testimonials_v1`**. Returns only rows with
-  `status = published AND publish_consent = true`, ordered
-  `featured desc, sort_order asc, published_at desc`, and exposes only the
-  wall-safe fields: `attribution_name`, `attribution_role`, `project_label`,
-  `overall`, `praise`.
+  **`public_testimonials_v2`**. Returns only `Feedback::onWall()` rows —
+  published, consented, with a non-blank attribution name AND praise —
+  ordered `featured desc, sort_order asc, published_at desc`, exposing only
+  the wall-safe fields: `attribution_name`, `attribution_role`,
+  `project_label`, `overall`, `praise`. **The filter must live on the
+  server:** `useFetch` serialises the feed into the home page's SSR payload,
+  so a row the component merely hid was still public in the page source
+  (with project labels that name the client). v1 filtered only status +
+  consent; the key bump drops any v1 entry on deploy.
 - [`FeedbackObserver`](../../backend/app/Observers/FeedbackObserver.php)
   (registered in `AppServiceProvider`) forgets that cache key on every
-  save/delete — same shape as `ServicePackageObserver`.
+  save/delete, and — when the review **is or was on the wall** (publish,
+  unpublish, any edit / delete / restore of a shown review) — purges the
+  swr page cache via `SiteCache`, so the home page updates on the next visit.
+  Moderating reviews the wall never showed doesn't purge.
 - Frontend: [`TestimonialWall.vue`](../../frontend/app/components/public/TestimonialWall.vue)
-  on the home page (below the mockups, above the closing CTA). Renders
-  **nothing** when the feed is empty.
+  on the home page (below the mockups, above the closing CTA), rendering
+  [`TestimonialCard.vue`](../../frontend/app/components/public/TestimonialCard.vue)
+  — the same card the client form previews. Renders **nothing** when the
+  feed is empty.
 
 ## Request trigger
 
@@ -106,6 +137,7 @@ hook sits in `OrdersController::updateStatus()` for a later pass.
   `app/Observers/FeedbackObserver.php`, `app/Jobs/RequestFeedbackJob.php`,
   `app/Mail/FeedbackRequestMail.php`, `resources/views/mail/feedback-request.blade.php`
 - Frontend: `app/pages/public/feedback/[token].vue`, `app/pages/admin/feedback/{index,[id]}.vue`,
-  `app/components/shared/FeedbackScale.vue`, `app/components/public/TestimonialWall.vue`,
+  `app/components/shared/FeedbackScale.vue`, `app/components/public/{TestimonialWall,TestimonialCard}.vue`,
   `app/data/feedbackStatuses.ts`
-- Tests: `backend/tests/Feature/Feedback/FeedbackModuleTest.php`
+- Tests: `backend/tests/Feature/Feedback/FeedbackModuleTest.php` (lifecycle, publish
+  gate, consent rules, feed filter), `FeedbackWallPurgeTest.php` (page-cache purge)
