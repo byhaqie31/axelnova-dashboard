@@ -257,11 +257,11 @@ class FeedbackModuleTest extends TestCase
         $this->makeFeedback(['overall' => 5, 'status' => 'published', 'publish_consent' => false]);
         $this->makeFeedback([
             'overall' => 5, 'status' => 'published', 'publish_consent' => true,
-            'project_label' => 'Feedback Portfolio Tuan Azman', 'praise' => 'Met my expectations.',
+            'project_label' => 'Portfolio for a nameless client', 'praise' => 'Met my expectations.',
         ]);
         $this->makeFeedback([
             'overall' => 5, 'status' => 'published', 'publish_consent' => true,
-            'attribution_name' => 'D. Aziz', 'praise' => '   ',
+            'attribution_name' => 'K. Lim', 'praise' => '   ',
         ]);
 
         $second = $this->makeFeedback([
@@ -278,7 +278,7 @@ class FeedbackModuleTest extends TestCase
         $res = $this->getJson('/api/v1/testimonials')->assertOk()->json('data');
 
         $this->assertCount(2, $res);
-        $this->assertNotContains('Feedback Portfolio Tuan Azman', array_column($res, 'project_label'));
+        $this->assertNotContains('Portfolio for a nameless client', array_column($res, 'project_label'));
         $this->assertSame('Aina R.', $res[0]['attribution_name']);   // featured pins first
         $this->assertSame('B. Tan', $res[1]['attribution_name']);
         // Wall-safe fields only — no email, token, or improve text.
