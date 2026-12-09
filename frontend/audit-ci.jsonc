@@ -12,18 +12,7 @@
   "skip-dev": true,
   "report-type": "summary",
   "show-not-found": true,
-  "allowlist": [
-    // simple-git 3.36 family (four advisories) — pulled in by @nuxt/devtools 3.x,
-    // which pins simple-git ^3.36 and cannot load simple-git 4 (it imports the
-    // default export that 4.0 removed — an `overrides` to 4.0.2 breaks `nuxt
-    // prepare`). Devtools only runs in `nuxt dev`; it is not part of the Nitro
-    // production bundle. All four are fixed in simple-git >= 4.0.2, which arrives
-    // with @nuxt/devtools 4 (beta as of 2026-10).
-    // Re-check: remove all four once `npm ls simple-git` resolves to >= 4.0.2
-    // (i.e. nuxt depends on @nuxt/devtools ^4).
-    "GHSA-v5rq-49vh-5v5c", // @simple-git/argv-parser < 2.0.1: VISUAL editor env var not blocked
-    "GHSA-x6jw-m9v5-85vh", // unsafe-operation guard misses trailer command configuration
-    "GHSA-g4wm-2vf7-vfgr", // command execution through unblocked git config includes
-    "GHSA-858h-whjf-mvg5"  // unsafe-operations bypass via long-option abbreviation
-  ]
+  // Empty since 2026-12-09: the simple-git advisories left with Nuxt 4.7 +
+  // @nuxt/devtools 4 (devtools 4 no longer uses simple-git at all).
+  "allowlist": []
 }
