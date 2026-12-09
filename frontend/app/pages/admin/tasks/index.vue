@@ -48,6 +48,9 @@ const assigneeFilterItems = computed(() => [
   })),
 ])
 
+// The phone sheet lists assignees as pills (a dropdown inside a sheet is fiddly).
+const assigneePillOptions = computed(() => assigneeFilterItems.value.map(i => ({ value: String(i.value), label: i.label })))
+
 const priorityFilterOptions = [
   { value: '', label: 'All' },
   ...taskPriorityOptions.map(o => ({ value: o.value, label: o.label })),
@@ -100,6 +103,11 @@ watch(() => filters.page, () => fetchTasks())
 function clearSecondaryFilters() {
   filters.priority = ''
   filters.assignee_id = ''
+}
+// Phone filter sheet: status sits in the sheet too, so its reset clears it.
+function clearFilters() {
+  clearSecondaryFilters()
+  filters.status = ''
 }
 
 onMounted(() => {
@@ -163,15 +171,20 @@ function fmtDeadline(iso: string | null) {
 
     <!-- Filter row (§12.11) -->
     <div class="flex flex-wrap items-center gap-3 mb-6">
-      <AdminExpandingSearch v-model="filters.q" placeholder="Search by title…" class="max-md:flex-1 max-md:min-w-40" />
-      <AdminFilterMenu :active-count="secondaryActiveCount" @clear="clearSecondaryFilters">
+      <AdminExpandingSearch v-model="filters.q" placeholder="Search by title…" />
+      <AdminFilterMenu :active-count="secondaryActiveCount" class="max-md:hidden" @clear="clearSecondaryFilters">
         <AdminFilterPills v-model="filters.priority" label="Priority" :options="priorityFilterOptions" />
         <div>
           <p class="text-[11px] font-medium uppercase tracking-wide mb-1.5" style="color: var(--color-text-tertiary);">Assignee</p>
           <AdminSelect v-model="filters.assignee_id" :items="assigneeFilterItems" />
         </div>
       </AdminFilterMenu>
-      <AdminStatusFilter v-model="filters.status" :options="taskStatusOptions" :total="meta?.total ?? null" class="ml-auto" />
+      <AdminStatusFilter v-model="filters.status" :options="taskStatusOptions" :total="meta?.total ?? null" class="ml-auto max-md:hidden" />
+      <AdminFilterSheet :active-count="secondaryActiveCount + (filters.status ? 1 : 0)" :total="meta?.total ?? null" @clear="clearFilters">
+        <AdminFilterPills v-model="filters.status" label="Status" :options="taskStatusOptions" />
+        <AdminFilterPills v-model="filters.priority" label="Priority" :options="priorityFilterOptions" />
+        <AdminFilterPills v-model="filters.assignee_id" label="Assignee" :options="assigneePillOptions" />
+      </AdminFilterSheet>
     </div>
 
     <p v-if="error" class="mb-6 text-[13px]" style="color: var(--color-danger);">{{ error }}</p>

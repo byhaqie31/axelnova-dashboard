@@ -80,6 +80,11 @@ function clearSecondary() {
   filters.route = ''
   filters.audience = ''
 }
+// Phone filter sheet: status sits in the sheet too, so its reset clears it.
+function clearFilters() {
+  clearSecondary()
+  filters.status = ''
+}
 
 async function fetchEmails() {
   loading.value = true
@@ -166,12 +171,17 @@ function sentLine(row: EmailLogRow): string {
     </div>
 
     <div class="flex flex-wrap items-center gap-3 mb-6">
-      <AdminExpandingSearch v-model="filters.search" placeholder="Search by recipient, name or subject…" class="max-md:flex-1 max-md:min-w-40" />
-      <AdminFilterMenu :active-count="activeFilterCount" @clear="clearSecondary">
+      <AdminExpandingSearch v-model="filters.search" placeholder="Search by recipient, name or subject…" />
+      <AdminFilterMenu :active-count="activeFilterCount" class="max-md:hidden" @clear="clearSecondary">
         <AdminFilterPills v-model="filters.route" label="Route" :options="routeOptions" />
         <AdminFilterPills v-model="filters.audience" label="Sent to" :options="audienceOptions" />
       </AdminFilterMenu>
-      <AdminStatusFilter v-model="filters.status" :options="statusOptions" :total="meta?.total ?? null" class="ml-auto" />
+      <AdminStatusFilter v-model="filters.status" :options="statusOptions" :total="meta?.total ?? null" class="ml-auto max-md:hidden" />
+      <AdminFilterSheet :active-count="activeFilterCount + (filters.status ? 1 : 0)" :total="meta?.total ?? null" @clear="clearFilters">
+        <AdminFilterPills v-model="filters.status" label="Status" :options="statusOptions" />
+        <AdminFilterPills v-model="filters.route" label="Route" :options="routeOptions" />
+        <AdminFilterPills v-model="filters.audience" label="Sent to" :options="audienceOptions" />
+      </AdminFilterSheet>
     </div>
 
     <p v-if="error" class="mb-6 text-[13px]" style="color: var(--color-danger);">{{ error }}</p>

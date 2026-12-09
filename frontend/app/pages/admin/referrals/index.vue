@@ -393,7 +393,10 @@ watch(activeView, (view) => {
 
       <div class="flex flex-wrap items-center gap-3 mb-6">
         <AdminExpandingSearch v-model="partnersFilters.search" placeholder="Search by name, email, code…" />
-        <AdminStatusFilter v-model="partnersFilters.status" :options="partnerStatusOptions" :total="partnersMeta?.total ?? null" class="ml-auto" />
+        <AdminStatusFilter v-model="partnersFilters.status" :options="partnerStatusOptions" :total="partnersMeta?.total ?? null" class="ml-auto max-md:hidden" />
+        <AdminFilterSheet :active-count="partnersFilters.status ? 1 : 0" :total="partnersMeta?.total ?? null" @clear="partnersFilters.status = ''">
+          <AdminFilterPills v-model="partnersFilters.status" label="Status" :options="partnerStatusOptions" />
+        </AdminFilterSheet>
       </div>
 
       <p v-if="partnersError" class="mb-6 text-[13px]" style="color: var(--color-danger);">{{ partnersError }}</p>
@@ -490,7 +493,10 @@ v-for="h in ['Partner', 'Code', 'Tier', 'Referrals', 'Status', 'Last login', 'Ac
 
       <div class="flex flex-wrap items-center gap-3 mb-6">
         <AdminExpandingSearch v-model="referralsFilters.search" placeholder="Search by referrer, business, email…" />
-        <AdminStatusFilter v-model="referralsFilters.status" :options="referralStatusOptions" :total="referralsMeta?.total ?? null" class="ml-auto" />
+        <AdminStatusFilter v-model="referralsFilters.status" :options="referralStatusOptions" :total="referralsMeta?.total ?? null" class="ml-auto max-md:hidden" />
+        <AdminFilterSheet :active-count="referralsFilters.status ? 1 : 0" :total="referralsMeta?.total ?? null" @clear="referralsFilters.status = ''">
+          <AdminFilterPills v-model="referralsFilters.status" label="Status" :options="referralStatusOptions" />
+        </AdminFilterSheet>
       </div>
 
       <p v-if="referralsError" class="mb-6 text-[13px]" style="color: var(--color-danger);">{{ referralsError }}</p>

@@ -60,7 +60,15 @@ function fmtDate(iso: string) {
       </div>
     </div>
 
-    <p v-if="loading && !rows.length" class="text-[13px] py-6 text-center" style="color: var(--color-text-tertiary);">Loading…</p>
+    <ul v-if="loading && !rows.length" class="-mx-2" aria-hidden="true">
+      <li v-for="n in 4" :key="n" class="inq-row">
+        <span class="flex-1 space-y-1.5">
+          <span class="skeleton h-3.5 w-3/5" />
+          <span class="skeleton h-3 w-2/5" />
+        </span>
+        <span class="skeleton h-5 w-16 rounded-full" />
+      </li>
+    </ul>
     <p v-else-if="!rows.length" class="text-[13px] py-6 text-center" style="color: var(--color-text-secondary);">No inquiries in this period.</p>
 
     <ul v-else class="-mx-2" :class="{ 'opacity-50': loading }">

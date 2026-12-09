@@ -111,6 +111,11 @@ function toggleRevised() {
   filters.revised = !filters.revised
   if (filters.revised) filters.statuses = []
 }
+// Phone filter sheet's reset: every status, no revision filter.
+function clearFilters() {
+  filters.statuses = []
+  filters.revised = false
+}
 watch(() => filters.page, () => fetchQuotations())
 
 function fmtDate(iso: string) {
@@ -154,14 +159,26 @@ const {
       <AdminExpandingSearch v-model="filters.search" placeholder="Search by name, email, reference…" />
       <button
         type="button" :aria-pressed="filters.revised"
-        class="inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 max-md:py-2 text-[12px] font-medium transition-colors"
+        class="inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-[12px] font-medium transition-colors max-md:hidden"
         :style="filters.revised
           ? { borderColor: 'var(--color-accent)', background: 'var(--color-accent-soft)', color: 'var(--color-accent)' }
           : { borderColor: 'var(--color-border)', color: 'var(--color-text-secondary)' }"
         @click="toggleRevised">
         <UIcon name="i-lucide-git-branch" class="size-3.5" /> Revised after acceptance
       </button>
-      <AdminStatusFilter v-model="filters.statuses" :options="statusOptions" multiple :total="meta?.total ?? null" class="ml-auto" />
+      <AdminStatusFilter v-model="filters.statuses" :options="statusOptions" multiple :total="meta?.total ?? null" class="ml-auto max-md:hidden" />
+      <AdminFilterSheet :active-count="(filters.statuses.length ? 1 : 0) + (filters.revised ? 1 : 0)" :total="meta?.total ?? null" @clear="clearFilters">
+        <AdminFilterPills v-model="filters.statuses" label="Status" :options="statusOptions" multiple />
+        <div role="group" aria-label="Revisions">
+          <p class="text-[11px] font-medium uppercase tracking-wide mb-1.5" style="color: var(--color-text-tertiary);">Revisions</p>
+          <button
+            type="button" class="standard-pill inline-flex items-center gap-1.5 py-2! px-3.5!" :aria-pressed="filters.revised"
+            :style="filters.revised ? { borderColor: 'var(--color-accent)', background: 'var(--color-accent-soft)', color: 'var(--color-accent)' } : {}"
+            @click="toggleRevised">
+            <UIcon name="i-lucide-git-branch" class="size-3.5" /> Revised after acceptance
+          </button>
+        </div>
+      </AdminFilterSheet>
     </div>
 
     <p v-if="error" class="mb-6 text-[13px]" style="color: var(--color-danger);">{{ error }}</p>

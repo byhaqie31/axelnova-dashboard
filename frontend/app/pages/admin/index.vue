@@ -1,10 +1,11 @@
 <script setup lang="ts">
-// The admin home: a grid of cards. Left, the Overview list (contracted money
-// and where it is, then sales and website figures). Right, "What's next" —
-// what needs doing, most urgent first — over the Traffic card (with its
-// shortcuts into analytics) and the latest inquiries. On a phone "What's
-// next" comes first. Each card loads on its own, so a slow one never holds
-// up the rest.
+// The admin home. On top, the money strip (contracted / collected /
+// outstanding, overdue flagged). Under it a grid of cards: left, the Overview
+// list (where the money is, then sales and website figures); right, "What's
+// next" — what needs doing, most urgent first — over the Traffic card (with
+// its shortcuts into analytics) and the latest inquiries. On a phone "What's
+// next" comes before the Overview. Each card loads on its own, so a slow one
+// never holds up the rest; every card shows the same skeleton while it waits.
 import type { DashboardCounts, OrdersStats } from '~/utils/dashboard'
 import { MOTION } from '~/utils/motion'
 
@@ -69,6 +70,8 @@ onMounted(() => {
     <p v-if="error" class="mb-6 text-[13px]" style="color: var(--color-danger);">{{ error }}</p>
 
     <div ref="grid" class="grid lg:grid-cols-12 gap-4">
+      <AdminDashboardMoneyStrip :counts="counts" :stats="stats" class="order-0 lg:col-span-12" />
+
       <!-- Phone: What's next first, then the overview. -->
       <!-- The grid stretches the Overview to the right column's full height, so both columns end on one line. -->
       <AdminDashboardOverview :counts="counts" :stats="stats" class="order-2 lg:order-1 lg:col-span-4" />

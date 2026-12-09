@@ -1,19 +1,10 @@
 // The admin quote builder's pricing state (cached quote-builder config) over
 // the pure engine in utils/pricing.ts — the TS port of PricingEngine.php, shared
-// with the public /services estimator. Types are re-exported for existing imports.
+// with the public /services estimator. Import the engine's types and helpers
+// from utils/pricing, never re-export them here: composables/ and utils/ are
+// both auto-imported, so one name exported from both makes Nuxt warn
+// "Duplicated imports" on every start (and in the dev warnings badge).
 import { calculateEstimate, formatEta, type EstimateResult, type PricingConfig } from '~/utils/pricing'
-
-export type {
-  EstimateResult,
-  EtaUnit,
-  LegacyModifier,
-  PricingConfig,
-  QuoteCategory,
-  ScopeField,
-  ScopeFieldConfig,
-  ScopeFieldType,
-} from '~/utils/pricing'
-export { formatEta } from '~/utils/pricing'
 
 // Shared across every composable instance on the client (loadConfig only runs in
 // onMounted, so this never leaks across SSR requests). Dedupes concurrent loads —

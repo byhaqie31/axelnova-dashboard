@@ -25,7 +25,14 @@ const swr = (seconds: number) => (isDev ? {} : { swr: seconds })
 
 export default defineNuxtConfig({
   compatibilityDate: '2025-07-15',
-  devtools: { enabled: true },
+  // Off: DevTools 4 can't connect from inside the Docker dev container. Under
+  // Nuxt, Vite runs in middleware mode, so DevTools opens its own sidecar
+  // socket (port 9777) bound to the container's localhost and checked against
+  // the container's own origins — the browser on the host never reaches it,
+  // so the panel sits on "Authorize Nuxt DevTools" / "Unauthorized" and the
+  // one-time code is never printed. Enable it only when running `nuxt dev`
+  // directly on the host. Dev only; DevTools is never in production builds.
+  devtools: { enabled: false },
 
   modules: [
     '@nuxt/eslint',

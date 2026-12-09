@@ -192,8 +192,12 @@ watch(page, fetchActivity)
 
     <!-- Filters -->
     <div class="flex flex-wrap items-center gap-3 mb-5 md:mb-6">
-      <AdminStatusFilter v-model="subjectType" :options="subjectOptions" label="Type" />
-      <AdminStatusFilter v-model="range" :options="rangeOptions" label="Period" :total="total" class="ml-auto" />
+      <AdminStatusFilter v-model="subjectType" :options="subjectOptions" label="Type" class="max-md:hidden" />
+      <AdminStatusFilter v-model="range" :options="rangeOptions" label="Period" :total="total" class="ml-auto max-md:hidden" />
+      <AdminFilterSheet :active-count="(subjectType ? 1 : 0) + (range ? 1 : 0)" :total="total" inline-total @clear="subjectType = ''; range = ''">
+        <AdminFilterPills v-model="range" label="Period" :options="rangeOptions" />
+        <AdminFilterPills v-model="subjectType" label="Type" :options="subjectOptions" />
+      </AdminFilterSheet>
     </div>
 
     <p v-if="error" class="mb-6 text-[13px]" style="color: var(--color-danger);">{{ error }}</p>

@@ -312,15 +312,19 @@ onKeyStroke('Escape', () => {
     <!-- Filter row (§12.11) -->
     <div class="flex flex-wrap items-center gap-3 mb-6">
       <AdminExpandingSearch v-model="filters.q" placeholder="Search by name or email…" />
-      <div class="flex flex-wrap gap-1.5 max-md:w-full max-md:flex-nowrap max-md:overflow-x-auto max-md:[scrollbar-width:none] max-md:[&::-webkit-scrollbar]:hidden">
+      <div class="flex flex-wrap gap-1.5 max-md:hidden">
         <button
-          v-for="r in roleFilterOptions" :key="r.value" type="button" class="standard-pill max-md:shrink-0 max-md:py-2! max-md:px-3.5!"
+          v-for="r in roleFilterOptions" :key="r.value" type="button" class="standard-pill"
           :style="filters.role === r.value ? { borderColor: 'var(--color-accent)', background: 'var(--color-accent-soft)', color: 'var(--color-accent)' } : {}"
           @click="filters.role = r.value">
           {{ r.label }}
         </button>
       </div>
-      <AdminStatusFilter v-model="filters.status" :options="statusFilterOptions" :total="filteredUsers.length" class="ml-auto" />
+      <AdminStatusFilter v-model="filters.status" :options="statusFilterOptions" :total="filteredUsers.length" class="ml-auto max-md:hidden" />
+      <AdminFilterSheet :active-count="(filters.role ? 1 : 0) + (filters.status ? 1 : 0)" :total="filteredUsers.length" @clear="filters.role = ''; filters.status = ''">
+        <AdminFilterPills v-model="filters.role" label="Role" :options="roleFilterOptions" />
+        <AdminFilterPills v-model="filters.status" label="Status" :options="statusFilterOptions" />
+      </AdminFilterSheet>
     </div>
 
     <p v-if="error" class="mb-6 text-[13px]" style="color: var(--color-danger);">{{ error }}</p>

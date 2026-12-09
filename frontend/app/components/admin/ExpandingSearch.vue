@@ -1,6 +1,8 @@
 <script setup lang="ts">
 // Always-visible search bar (leading magnifier, inline clear). Sized to match the
-// AdminStatusFilter control (h-9) so the two sit level in a filter row.
+// AdminStatusFilter control (h-9) so the two sit level in a filter row. On a
+// phone it takes the row's free width, leaving room for AdminFilterSheet's
+// total + button on the same line.
 const props = defineProps<{
   modelValue: string
   placeholder?: string
@@ -15,7 +17,7 @@ const value = computed({
 </script>
 
 <template>
-  <div class="relative w-full sm:w-72">
+  <div class="relative w-full sm:w-72 max-md:flex-1 max-md:min-w-0">
     <UIcon
 name="i-lucide-search" class="size-4 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"
       :style="{ color: 'var(--color-text-tertiary)' }" />
