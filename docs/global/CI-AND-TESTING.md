@@ -121,10 +121,14 @@ single files — after editing them on the host, `docker compose up -d --force-r
   npm itself has no way to acknowledge an advisory, so advisories **with no patched
   release** are allowlisted by GHSA id in
   [frontend/audit-ci.jsonc](../../frontend/audit-ci.jsonc), each with the reason it
-  is acceptable and the condition for removing it. Current entries (2026-12): the
-  `simple-git` 3.36 family only (dev-only, via `@nuxt/devtools` 3.x; fixed in
-  simple-git 4, which needs devtools 4) — the `braces` and `node-forge` entries went
-  on 2026-12-07 once audit-ci stopped finding them. When the fix exists but sits
+  is acceptable and the condition for removing it. Current entries: **none**
+  (2026-12-09) — the `simple-git` 3.36 family left with Nuxt 4.7.1 +
+  `@nuxt/devtools` 4 (a devDependency since Nuxt 4.7 stopped bundling it; devtools 4
+  doesn't use simple-git at all), and the `braces` and `node-forge` entries went
+  on 2026-12-07 once audit-ci stopped finding them. Still open but below the gate:
+  two moderate `minimatch` advisories reached only through nitropack's build-time
+  `archiver` → `readdir-glob` (which caps minimatch at `^10`; fixed in 11), and a
+  low `esbuild` dev-server advisory — neither ships in the production server. When the fix exists but sits
   outside what the parent allows, force it with `overrides` instead of allowlisting:
   **`tar` is pinned to `^8.0.2`** (2026-12-07; ~20 advisories fixed only in 8.x). Its
   only path is nuxt → nitropack → `@vercel/nft` → `@mapbox/node-pre-gyp` 2.0.3, the
@@ -170,3 +174,8 @@ docker build -t axelnova-frontend-check frontend/
 docker run -d --name fe-check -p 127.0.0.1:3998:3000 -e NODE_ENV=production axelnova-frontend-check
 curl -o /dev/null -w '%{http_code}\n' http://127.0.0.1:3998/   # must be 200, not 500
 ```
+
+Re-verified **2026-12-09** after the Nuxt 4.5.2 → 4.7.1 / `@nuxt/devtools` 4 upgrade:
+the lockfile holds a single `nostics` (1.2.0), and the production image served `/`,
+`/services` and `/blog` with 200 — plus the swr cache and `POST /_cache/purge`
+behaved as before (`{"purged":3}` after warming three pages).
