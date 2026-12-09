@@ -1,0 +1,7 @@
+# Individual historical gitleaks findings verified as NOT secrets (one fingerprint
+# per line: commit:file:rule:line). Only for full-history scans — the CI gate
+# scans each PR's new commits. See docs/global/SECURITY.md.
+#
+# Throwaway Svix-format test secret (decodes to "test-signing…"); the test now
+# assembles it at runtime, so no literal remains in the tree.
+f75b35a994e494776b45d7f965d6ee1e484eb1f4:backend/tests/Feature/Mail/ResendWebhookTest.php:generic-api-key:21

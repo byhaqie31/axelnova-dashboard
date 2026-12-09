@@ -6,10 +6,11 @@ use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 
 /**
- * The client-facing submit on /feedback/{token}. Overall is the only required
- * score; the dimensions and NPS are optional so a hurried client can still
- * leave something useful. Attribution is only demanded once they opt in to
- * being published on the wall.
+ * The client-facing submit on /feedback/{token}. Two things are always
+ * required: the overall score and a line on what we got right (`praise`) —
+ * every review then carries the quote the wall would print. The dimensions,
+ * NPS and "where to improve" stay optional so a hurried client can still
+ * finish. Opting in to the wall also demands the name to publish under.
  */
 class PublicFeedbackRequest extends FormRequest
 {
@@ -27,7 +28,7 @@ class PublicFeedbackRequest extends FormRequest
             'rating_delivery' => ['nullable', 'integer', 'between:1,5'],
             'rating_value' => ['nullable', 'integer', 'between:1,5'],
             'nps' => ['nullable', 'integer', 'between:0,10'],
-            'praise' => ['nullable', 'string', 'max:2000'],
+            'praise' => ['required', 'string', 'max:2000'],
             'improve' => ['nullable', 'string', 'max:2000'],
             'publish_consent' => ['boolean'],
             'attribution_name' => [
@@ -42,6 +43,7 @@ class PublicFeedbackRequest extends FormRequest
     {
         return [
             'attribution_name.required' => 'Add the name to publish under (or turn off the publish permission).',
+            'praise.required' => 'Tell us in a line what worked — even a short answer helps.',
         ];
     }
 }

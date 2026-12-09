@@ -1,0 +1,39 @@
+# gitleaks config — the secret-scan CI gate (ci.yml → "Secret scan (gitleaks)").
+# See docs/global/SECURITY.md.
+#
+# Starts from gitleaks' full default rule set and allowlists ONLY values we have
+# verified are not secrets, ONLY for the one rule that misfires on them
+# (generic-api-key), and only when BOTH the file and the exact line shape match
+# (condition = "AND"). Every other rule — GitHub / Stripe / AWS / private keys —
+# still scans these files, and a different key in the same file still fails.
+#
+# Do NOT use a top-level [[allowlists]] with `paths`: gitleaks skips a globally
+# path-allowlisted file entirely, before any regex is checked.
+# Never add a real secret here — rotate it instead (SECURITY.md § If a secret leaks).
+
+[extend]
+useDefault = true
+
+[[rules]]
+id = "generic-api-key"
+
+  [[rules.allowlists]]
+  description = "Web3Forms access keys — public by design (the browser posts the form with them)"
+  condition = "AND"
+  paths = ['''^(frontend/)?app/pages/.*\.vue$''']
+  regexTarget = "line"
+  regexes = ['''^\s*access_key:\s*['"][0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}['"],?\s*$''']
+
+  [[rules.allowlists]]
+  description = "Mail-preview sample data — fake temporary passwords rendered by mail:preview"
+  condition = "AND"
+  paths = ['''^backend/app/Support/Mail/EmailSamples\.php$''']
+  regexTarget = "line"
+  regexes = ['''^\s*'password' => 'temp-[A-Za-z0-9]{4}-[A-Za-z0-9]{4}',\s*$''']
+
+  [[rules.allowlists]]
+  description = "Dev-only OG-image signing key (production sets its own in frontend/.env.production)"
+  condition = "AND"
+  paths = ['''^docker-compose\.dev\.yml$''']
+  regexTarget = "line"
+  regexes = ['''^\s*NUXT_OG_IMAGE_SECRET:\s*[0-9a-f]+\s*$''']

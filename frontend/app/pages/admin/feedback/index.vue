@@ -20,6 +20,8 @@ interface FeedbackRow {
   nps: number | null
   nps_bucket: 'promoter' | 'passive' | 'detractor' | null
   status: 'pending' | 'approved' | 'published' | 'archived'
+  /** Published AND complete (consent + approved name + quote) — on the homepage. */
+  on_wall: boolean
   source: 'self_serve' | 'admin'
   featured: boolean
   submitted_at: string | null
@@ -30,6 +32,7 @@ interface Stats {
   total: number
   pending: number
   published: number
+  on_wall: number
   avg_overall: number | null
 }
 
@@ -105,7 +108,12 @@ watch(() => filters.page, () => fetchFeedback())
 const tiles = computed(() => [
   { label: 'Total reviews', value: stats.value ? String(stats.value.total) : '—', hint: 'All feedback records', icon: 'i-lucide-message-circle-heart' },
   { label: 'Pending review', value: stats.value ? String(stats.value.pending) : '—', hint: 'Waiting on moderation', icon: 'i-lucide-hourglass' },
-  { label: 'Published', value: stats.value ? String(stats.value.published) : '—', hint: 'Live on the wall', icon: 'i-lucide-badge-check' },
+  {
+    label: 'Published',
+    value: stats.value ? String(stats.value.published) : '—',
+    hint: stats.value ? `${stats.value.on_wall} showing on the homepage` : 'Showing on the homepage',
+    icon: 'i-lucide-badge-check',
+  },
   { label: 'Avg rating', value: stats.value?.avg_overall != null ? `${stats.value.avg_overall} / 5` : '—', hint: 'Mean overall score', icon: 'i-lucide-star' },
 ])
 
@@ -218,6 +226,9 @@ function fmtDate(iso: string | null) {
               </td>
               <td class="px-4 py-3.5">
                 <StatusPill :status="f.status" type="feedback" />
+                <p v-if="f.status === 'published' && !f.on_wall" class="text-[10px] font-semibold mt-1 flex items-center gap-1 whitespace-nowrap" :style="{ color: 'var(--color-warning)' }">
+                  <UIcon name="i-lucide-eye-off" class="size-3" />Hidden from homepage
+                </p>
               </td>
               <td class="px-4 py-3.5 text-[12px]" :style="{ color: 'var(--color-text-secondary)' }">
                 {{ f.submitted_at ? fmtDate(f.submitted_at) : 'Awaiting client' }}
@@ -245,7 +256,12 @@ function fmtDate(iso: string | null) {
               <UIcon name="i-lucide-star" class="size-3" />Featured
             </p>
           </div>
-          <StatusPill :status="f.status" type="feedback" class="shrink-0" />
+          <div class="shrink-0 flex flex-col items-end">
+            <StatusPill :status="f.status" type="feedback" />
+            <p v-if="f.status === 'published' && !f.on_wall" class="text-[10px] font-semibold mt-1 flex items-center gap-1 whitespace-nowrap" :style="{ color: 'var(--color-warning)' }">
+              <UIcon name="i-lucide-eye-off" class="size-3" />Hidden from homepage
+            </p>
+          </div>
         </div>
         <p class="text-[13px] font-medium leading-tight truncate" :style="{ color: 'var(--color-text)' }">{{ f.name ?? '—' }}</p>
         <p class="text-[11px] mb-3 truncate" :style="{ color: 'var(--color-text-tertiary)' }">{{ f.project_label ?? f.email ?? '' }}</p>

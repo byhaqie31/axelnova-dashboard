@@ -15,6 +15,7 @@ use App\Support\SortOrder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
 
 class FeedbackController extends Controller
@@ -49,6 +50,9 @@ class FeedbackController extends Controller
             'total' => (int) $statsRow->total,
             'pending' => (int) $statsRow->pending,
             'published' => (int) $statsRow->published,
+            // What the homepage actually shows — published AND complete. Its own
+            // query so the wall rule stays in one place (Feedback::scopeOnWall).
+            'on_wall' => Feedback::onWall()->count(),
             'avg_overall' => round((float) $statsRow->avg_overall, 1) ?: null,
         ];
 
@@ -145,14 +149,19 @@ class FeedbackController extends Controller
     {
         $data = $request->validated();
 
-        // Status changes obey the same consent gate as the /status endpoint.
-        if (isset($data['status'])) {
-            if ($error = $this->guardTransition($feedback, $data['status'])) {
-                return $error;
-            }
-            if ($data['status'] === 'published' && $feedback->published_at === null) {
-                $data['published_at'] = now();
-            }
+        // The publish guard judges what this save CHANGES, on the row as the
+        // save would leave it (the clone is never saved): publishing needs a
+        // complete review, and a review the homepage shows can't be edited off
+        // it in place (consent off, name cleared) — archive it first. A legacy
+        // published-but-hidden review still saves, so its name can be added.
+        $resulting = (clone $feedback)->fill(Arr::except($data, ['sort_order']));
+        $publishing = $resulting->status === 'published' && $feedback->status !== 'published';
+        $knocksOffWall = $feedback->isOnWall() && $resulting->status === 'published' && ! $resulting->isOnWall();
+        if (($publishing || $knocksOffWall) && ($error = $this->guardTransition($resulting, 'published'))) {
+            return $error;
+        }
+        if (($data['status'] ?? null) === 'published' && $feedback->published_at === null) {
+            $data['published_at'] = now();
         }
 
         if (array_key_exists('sort_order', $data) && $data['sort_order'] !== null) {
@@ -166,7 +175,7 @@ class FeedbackController extends Controller
         return new FeedbackResource($feedback->fresh()->load('order'));
     }
 
-    /** pending → approved → published (or archived). Nothing auto-publishes. */
+    /** pending → approved → published (or archived). Nothing auto-publishes; publishing passes guardTransition. */
     public function updateStatus(Request $request, Feedback $feedback): JsonResponse
     {
         $request->validate([
@@ -194,15 +203,29 @@ class FeedbackController extends Controller
         return response()->json(['message' => 'Feedback deleted.']);
     }
 
-    /** The one publish rule: no consent, no wall — on every path. */
+    /**
+     * The one publish rule, on every path: a published review must be one the
+     * wall can show — the client's consent, the name they approved, and a
+     * quote (Feedback::wallBlockers). Nothing is published only to be hidden.
+     */
     private function guardTransition(Feedback $feedback, string $status): ?JsonResponse
     {
-        if ($status === 'published' && ! $feedback->publish_consent) {
-            return response()->json([
-                'message' => 'Cannot publish: the client has not consented to publication.',
-            ], 422);
+        if ($status !== 'published' || ($missing = $feedback->wallBlockers()) === []) {
+            return null;
         }
 
-        return null;
+        $needs = array_map(fn (string $blocker) => match ($blocker) {
+            'consent' => 'the client’s consent',
+            'attribution_name' => 'the name they approved (attribution name)',
+            'praise' => 'a quote',
+        }, $missing);
+        $list = count($needs) > 1
+            ? implode(', ', array_slice($needs, 0, -1)).' and '.end($needs)
+            : $needs[0];
+        $message = $feedback->getOriginal('status') === 'published'
+            ? "A published review needs {$list} — archive it first to change that."
+            : "Cannot publish: needs {$list}.";
+
+        return response()->json(['message' => $message, 'missing' => $missing], 422);
     }
 }

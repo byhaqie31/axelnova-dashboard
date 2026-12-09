@@ -13,6 +13,8 @@ const { confirmOpen, confirmConfig, confirm, resolveConfirm } = useConfirm()
 
 const isNew = computed(() => route.params.id === 'new')
 
+type WallBlocker = 'consent' | 'attribution_name' | 'praise'
+
 interface FeedbackDetail {
   id: number
   reference_code: string
@@ -36,6 +38,10 @@ interface FeedbackDetail {
   attribution_role: string | null
   public_url: string
   status: 'pending' | 'approved' | 'published' | 'archived'
+  /** What the review lacks to appear on the homepage wall — empty = complete. */
+  wall_blockers: WallBlocker[]
+  /** Published AND complete — what the homepage actually shows. */
+  on_wall: boolean
   source: 'self_serve' | 'admin'
   featured: boolean
   sort_order: number
@@ -273,18 +279,53 @@ async function save() {
 // ── Moderation actions ─────────────────────────────────────────────────
 const transitioning = ref(false)
 
+// The homepage prints the client's words under the name they approved, so
+// Publish needs consent + that name + a quote (the server's same rule —
+// Feedback::wallBlockers). Judged on the SAVED record: the status endpoint
+// publishes what's saved, not what's typed.
+const blockerLabels: Record<WallBlocker, string> = {
+  consent: 'consent',
+  attribution_name: 'a name',
+  praise: 'a quote',
+}
+
+function joinList(items: string[]) {
+  return items.length > 1 ? `${items.slice(0, -1).join(', ')} and ${items.at(-1)}` : (items[0] ?? '')
+}
+
+const missingForWall = computed(() =>
+  joinList((record.value?.wall_blockers ?? []).map(b => blockerLabels[b])))
+
+const consentFieldsDirty = computed(() =>
+  !!record.value && (
+    form.publish_consent !== record.value.publish_consent
+    || (form.attribution_name.trim() || null) !== record.value.attribution_name
+  ))
+
 const actions = computed(() => {
   if (!record.value) return []
+  const blocked = record.value.wall_blockers.length > 0
   return [
     { status: 'approved', label: 'Approve', disabled: record.value.status === 'approved' },
     {
       status: 'published',
       label: 'Publish',
-      disabled: record.value.status === 'published' || !form.publish_consent,
-      hint: !form.publish_consent ? 'Needs client consent' : undefined,
+      disabled: record.value.status === 'published' || blocked,
+      hint: blocked && record.value.status !== 'published'
+        ? (consentFieldsDirty.value ? 'Save changes first' : `Needs ${missingForWall.value}`)
+        : undefined,
     },
     { status: 'archived', label: 'Archive', disabled: record.value.status === 'archived' },
   ]
+})
+
+// A published review the homepage can't show (published before the
+// completeness rule) — say why and what to do instead of failing silently.
+const hiddenFix = computed(() => {
+  const missing = record.value?.wall_blockers ?? []
+  if (missing.includes('praise')) return 'It has no quote to show — archive it.'
+  if (missing.includes('consent')) return 'Archive it — or switch consent back on if the client agreed.'
+  return 'Add the name the client approved below and save — or archive it if they never agreed.'
 })
 
 async function transition(status: string) {
@@ -550,11 +591,14 @@ onMounted(() => {
 
         <div class="grid sm:grid-cols-2 gap-4">
           <div>
-            <label class="text-[12px] font-medium block mb-1.5" :style="{ color: 'var(--color-text-secondary)' }">What we got right</label>
+            <label class="text-[12px] font-medium block mb-1.5" :style="{ color: 'var(--color-text-secondary)' }">
+              What we got right <span :style="{ color: 'var(--color-accent)' }">*</span>
+            </label>
             <textarea
               v-model="form.praise" rows="3" maxlength="2000" class="contact-input w-full"
               :style="{ borderColor: 'var(--color-border)', color: 'var(--color-text)', background: 'var(--color-bg)' }"
             />
+            <p v-if="errors.praise?.length" class="mt-1 text-[11px]" :style="{ color: 'var(--color-danger)' }">{{ errors.praise[0] }}</p>
           </div>
           <div>
             <label class="text-[12px] font-medium block mb-1.5" :style="{ color: 'var(--color-text-secondary)' }">Where to improve</label>
@@ -567,11 +611,14 @@ onMounted(() => {
 
         <div class="grid sm:grid-cols-2 gap-4">
           <div>
-            <label class="text-[12px] font-medium block mb-1.5" :style="{ color: 'var(--color-text-secondary)' }">Attribution name</label>
+            <label class="text-[12px] font-medium block mb-1.5" :style="{ color: 'var(--color-text-secondary)' }">
+              Attribution name <span v-if="form.publish_consent" :style="{ color: 'var(--color-accent)' }">*</span>
+            </label>
             <input
               v-model="form.attribution_name" type="text" placeholder="e.g. Aina R." class="contact-input w-full"
               :style="{ borderColor: 'var(--color-border)', color: 'var(--color-text)', background: 'var(--color-bg)' }"
             >
+            <p v-if="errors.attribution_name?.length" class="mt-1 text-[11px]" :style="{ color: 'var(--color-danger)' }">{{ errors.attribution_name[0] }}</p>
           </div>
           <div>
             <label class="text-[12px] font-medium block mb-1.5" :style="{ color: 'var(--color-text-secondary)' }">Attribution role</label>
@@ -601,7 +648,7 @@ onMounted(() => {
             </span>
             <span class="flex-1 min-w-0">
               <span class="block text-[13px] font-medium" :style="{ color: form.publish_consent ? 'var(--color-text)' : 'var(--color-text-tertiary)' }">Client consented to publication</span>
-              <span class="block text-[11px]" :style="{ color: 'var(--color-text-tertiary)' }">They agreed their words + name can appear on the public site</span>
+              <span class="block text-[11px]" :style="{ color: 'var(--color-text-tertiary)' }">Only if they agreed (WhatsApp, a call …) — needs the name they approved and a quote</span>
             </span>
             <span
               class="relative inline-block rounded-full transition-colors shrink-0"
@@ -699,12 +746,15 @@ onMounted(() => {
 
           <div class="grid sm:grid-cols-2 gap-4">
             <div>
-              <label class="text-[12px] font-medium block mb-1.5" :style="{ color: 'var(--color-text-secondary)' }">Attribution name</label>
+              <label class="text-[12px] font-medium block mb-1.5" :style="{ color: 'var(--color-text-secondary)' }">
+                Attribution name <span v-if="form.publish_consent" :style="{ color: 'var(--color-accent)' }">*</span>
+              </label>
               <input
                 v-model="form.attribution_name" type="text" class="contact-input w-full"
                 :style="{ borderColor: 'var(--color-border)', color: 'var(--color-text)', background: 'var(--color-bg)' }"
               >
-              <p class="mt-1 text-[11px]" :style="{ color: 'var(--color-text-tertiary)' }">Shown on the public wall.</p>
+              <p v-if="errors.attribution_name?.length" class="mt-1 text-[11px]" :style="{ color: 'var(--color-danger)' }">{{ errors.attribution_name[0] }}</p>
+              <p v-else class="mt-1 text-[11px]" :style="{ color: 'var(--color-text-tertiary)' }">The name the client approved — shown on the homepage.</p>
             </div>
             <div>
               <label class="text-[12px] font-medium block mb-1.5" :style="{ color: 'var(--color-text-secondary)' }">Attribution role</label>
@@ -810,7 +860,7 @@ onMounted(() => {
               </span>
               <span class="flex-1 min-w-0">
                 <span class="block text-[13px] font-medium" :style="{ color: form.publish_consent ? 'var(--color-text)' : 'var(--color-text-tertiary)' }">Publish consent</span>
-                <span class="block text-[11px]" :style="{ color: 'var(--color-text-tertiary)' }">The client agreed their words + name can appear publicly — required before Publish</span>
+                <span class="block text-[11px]" :style="{ color: 'var(--color-text-tertiary)' }">Only if the client agreed (on the form, WhatsApp or a call) — needs the name they approved and a quote</span>
               </span>
               <span
                 class="relative inline-block rounded-full transition-colors shrink-0"
@@ -820,6 +870,8 @@ onMounted(() => {
               </span>
             </button>
           </div>
+
+          <p v-if="errors.publish_consent?.length" class="-mt-2 text-[11px]" :style="{ color: 'var(--color-danger)' }">{{ errors.publish_consent[0] }}</p>
 
           <div class="flex items-center gap-3 pt-2 max-md:flex-col max-md:items-stretch">
             <button type="submit" class="btn-pill btn-pill-accent text-[13px]" :disabled="saving">
@@ -855,8 +907,26 @@ onMounted(() => {
               {{ a.label }}<span v-if="a.hint" class="ml-1 text-[10px]">({{ a.hint }})</span>
             </button>
           </div>
+          <div
+            v-if="record.status === 'published'"
+            class="mt-3 rounded-lg border px-3 py-2.5 flex items-start gap-2"
+            :style="record.on_wall
+              ? { borderColor: 'var(--color-success)', background: 'var(--color-success-soft)' }
+              : { borderColor: 'var(--color-warning)', background: 'var(--color-warning-soft)' }"
+          >
+            <UIcon
+              :name="record.on_wall ? 'i-lucide-eye' : 'i-lucide-eye-off'" class="size-4 mt-px shrink-0"
+              :style="{ color: record.on_wall ? 'var(--color-success)' : 'var(--color-warning)' }"
+            />
+            <p class="text-[12px] leading-snug" :style="{ color: 'var(--color-text)' }">
+              <template v-if="record.on_wall">Showing on the homepage.</template>
+              <template v-else>
+                <span class="font-semibold">Hidden from the homepage</span> — needs {{ missingForWall }}. {{ hiddenFix }}
+              </template>
+            </p>
+          </div>
           <p class="mt-2.5 text-[11px] leading-snug" :style="{ color: 'var(--color-text-tertiary)' }">
-            Nothing auto-publishes — publishing needs the client's consent toggle.
+            Nothing auto-publishes. Publishing needs the client's consent, the name they approved and a quote.
           </p>
         </section>
 

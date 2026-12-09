@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import BrandMark from '~/components/shared/BrandMark.vue'
 import FeedbackScale from '~/components/shared/FeedbackScale.vue'
+import TestimonialCard from '~/components/public/TestimonialCard.vue'
 
 // Token-gated client feedback form — /feedback/{token}. Fully standalone
 // (no login, no site chrome), noindex, one submission per token.
@@ -69,8 +70,30 @@ const submitted = ref(false)
 const errors = ref<Record<string, string[]>>({})
 const message = ref('')
 
+// Saying yes to publishing should be one tap: the name field starts as their
+// first name (editable) instead of blank. Only fills an empty field — never
+// overwrites what they typed.
+watch(() => form.publish_consent, (on) => {
+  const first = shell.value?.name?.trim().split(/\s+/)[0]
+  if (on && !form.attribution_name.trim() && first) form.attribution_name = first
+})
+
+// Always required: the overall score and a line on what worked (the quote).
+// Consenting adds the name to publish under — the server's same rule
+// (PublicFeedbackRequest).
 const canSubmit = computed(() =>
-  form.overall !== null && (!form.publish_consent || form.attribution_name.trim().length > 0))
+  form.overall !== null
+  && form.praise.trim().length > 0
+  && (!form.publish_consent || form.attribution_name.trim().length > 0))
+
+// Exactly the card the home page wall would render.
+const preview = computed(() => ({
+  attribution_name: form.attribution_name.trim() || null,
+  attribution_role: form.attribution_role.trim() || null,
+  project_label: shell.value?.project_label ?? null,
+  overall: form.overall,
+  praise: form.praise.trim() || null,
+}))
 
 async function submit() {
   if (!canSubmit.value || submitting.value) return
@@ -174,7 +197,7 @@ async function submit() {
             How did we do{{ shell?.name ? `, ${shell.name.split(' ')[0]}` : '' }}?
           </h1>
           <p class="text-[15px]" :style="{ color: 'var(--color-text-secondary)' }">
-            Two minutes, honest answers. Only the overall rating is required.
+            Two minutes, honest answers. Only the overall rating and one line on what worked are required.
           </p>
         </div>
 
@@ -211,12 +234,15 @@ async function submit() {
           <!-- Open text -->
           <div class="space-y-5">
             <div>
-              <label class="text-[13px] font-medium block mb-1.5">What did we get right?</label>
+              <label class="text-[13px] font-medium block mb-1.5">
+                What did we get right? <span :style="{ color: 'var(--color-accent)' }">*</span>
+              </label>
               <textarea
                 v-model="form.praise" rows="3" maxlength="2000" class="contact-input w-full"
-                placeholder="The part of the project that worked best for you…"
+                placeholder="The part of the project that worked best for you — even one line helps…"
                 :style="{ borderColor: 'var(--color-border)', color: 'var(--color-text)', background: 'var(--color-bg)' }"
               />
+              <p v-if="errors.praise?.length" class="mt-1 text-[11px]" :style="{ color: 'var(--color-danger)' }">{{ errors.praise[0] }}</p>
             </div>
             <div>
               <label class="text-[13px] font-medium block mb-1.5">Where should we improve?</label>
@@ -250,7 +276,7 @@ async function submit() {
                   You may publish my words
                 </span>
                 <span class="block text-[11px]" :style="{ color: 'var(--color-text-tertiary)' }">
-                  Your praise + name may appear on the Axel Nova site. Off = private, admin-only.
+                  Your answer to “What did we get right?” and your name may appear on the Axel Nova site. Off = private, never published.
                 </span>
               </span>
               <span
@@ -290,6 +316,26 @@ async function submit() {
                   :style="{ borderColor: 'var(--color-border)', color: 'var(--color-text)', background: 'var(--color-bg)' }"
                 >
               </div>
+            </div>
+
+            <!-- Live preview — the exact home-page card, so consent is informed -->
+            <div v-if="form.publish_consent" class="pt-1">
+              <p class="text-[12px] font-medium mb-2" :style="{ color: 'var(--color-text-secondary)' }">
+                How it will appear on axelnovaventures.com
+              </p>
+              <TestimonialCard v-if="preview.praise && preview.attribution_name" :testimonial="preview" class="sm:max-w-sm" />
+              <p
+                v-else
+                class="rounded-2xl border border-dashed p-5 text-[12px] leading-relaxed"
+                :style="{ borderColor: 'var(--color-border)', color: 'var(--color-text-tertiary)' }"
+              >
+                {{ !preview.praise
+                  ? 'Write a few words under “What did we get right?” above — that’s what we’d publish.'
+                  : 'Add the name to publish under to see your card.' }}
+              </p>
+              <p class="mt-2 text-[11px]" :style="{ color: 'var(--color-text-tertiary)' }">
+                Ahmad reviews every card before it goes live. Your answer to “Where should we improve?” is never published.
+              </p>
             </div>
           </div>
 

@@ -14,8 +14,9 @@ use Tests\TestCase;
 
 /**
  * The Feedback & Reviews module: token-gated client submission (one write per
- * token), the consent-gated publish lifecycle, the cached public testimonial
- * wall, and the two admin create modes. See docs/global/FEEDBACK-MODULE.md.
+ * token), the publish lifecycle (consent + the approved name + a quote — never
+ * published only to be hidden), the cached public testimonial wall, and the
+ * admin create modes. See docs/global/FEEDBACK-MODULE.md.
  */
 class FeedbackModuleTest extends TestCase
 {
@@ -79,28 +80,36 @@ class FeedbackModuleTest extends TestCase
         $this->assertSame('promoter', $feedback->nps_bucket);
         $this->assertTrue($feedback->publish_consent);
 
-        // Second write on the same token is refused.
-        $this->postJson("/api/v1/feedback/{$feedback->public_token}", ['overall' => 1])
+        // Second (otherwise valid) write on the same token is refused.
+        $this->postJson("/api/v1/feedback/{$feedback->public_token}", ['overall' => 1, 'praise' => 'Changed my mind.'])
             ->assertStatus(409);
         $this->assertSame(5, $feedback->fresh()->overall);
     }
 
-    public function test_overall_is_required_and_consent_gates_attribution(): void
+    public function test_overall_and_a_quote_are_required_and_consent_gates_attribution(): void
     {
         $feedback = $this->makeFeedback();
 
         $this->postJson("/api/v1/feedback/{$feedback->public_token}", [
             'nps' => 8,
-        ])->assertUnprocessable()->assertJsonValidationErrors('overall');
+        ])->assertUnprocessable()->assertJsonValidationErrors(['overall', 'praise']);
+
+        // The quote is compulsory with or without consent.
+        $this->postJson("/api/v1/feedback/{$feedback->public_token}", [
+            'overall' => 4,
+            'publish_consent' => false,
+        ])->assertUnprocessable()->assertJsonValidationErrors('praise');
 
         $this->postJson("/api/v1/feedback/{$feedback->public_token}", [
             'overall' => 4,
+            'praise' => 'Clear updates.',
             'publish_consent' => true,       // consent without a name to publish under
         ])->assertUnprocessable()->assertJsonValidationErrors('attribution_name');
 
         // No consent → attribution stays optional.
         $this->postJson("/api/v1/feedback/{$feedback->public_token}", [
             'overall' => 4,
+            'praise' => 'Clear updates.',
             'publish_consent' => false,
         ])->assertCreated();
     }
@@ -123,11 +132,135 @@ class FeedbackModuleTest extends TestCase
         $this->assertSame('pending', $feedback->fresh()->status);
     }
 
+    public function test_publishing_needs_the_approved_name_and_a_quote_on_both_paths(): void
+    {
+        $headers = $this->adminHeaders();
+        // Consent switched on with nothing the wall could print — the shape the
+        // old admin toggle allowed, which published reviews the wall then hid.
+        $feedback = $this->makeFeedback(['overall' => 5, 'publish_consent' => true]);
+
+        $this->postJson("/api/v1/admin/feedback/{$feedback->id}/status", [
+            'status' => 'published',
+        ], $headers)
+            ->assertUnprocessable()
+            ->assertJsonPath('missing', ['attribution_name', 'praise'])
+            ->assertJsonPath('message', 'Cannot publish: needs the name they approved (attribution name) and a quote.');
+
+        $this->putJson("/api/v1/admin/feedback/{$feedback->id}", [
+            'status' => 'published',
+        ], $headers)->assertUnprocessable();
+
+        $this->assertSame('pending', $feedback->fresh()->status);
+
+        // The admin read model says why, so the portal can gate the button.
+        $this->getJson("/api/v1/admin/feedback/{$feedback->id}", $headers)
+            ->assertJsonPath('data.wall_blockers', ['attribution_name', 'praise'])
+            ->assertJsonPath('data.on_wall', false);
+    }
+
+    public function test_admin_consent_needs_the_approved_name_and_a_quote(): void
+    {
+        $headers = $this->adminHeaders();
+        $feedback = $this->makeFeedback(['overall' => 5]);
+
+        // Consent on, no name — judged on the row as the save would leave it.
+        $this->putJson("/api/v1/admin/feedback/{$feedback->id}", [
+            'publish_consent' => true,
+        ], $headers)->assertUnprocessable()->assertJsonValidationErrors(['attribution_name', 'publish_consent']);
+
+        // A name, but the review has no quote (the client's words aren't admin-editable here).
+        $this->putJson("/api/v1/admin/feedback/{$feedback->id}", [
+            'publish_consent' => true, 'attribution_name' => 'Aina R.',
+        ], $headers)->assertUnprocessable()->assertJsonValidationErrors('publish_consent');
+        $this->assertFalse($feedback->fresh()->publish_consent);
+
+        $feedback->update(['praise' => 'Fast and precise.']);
+        $this->putJson("/api/v1/admin/feedback/{$feedback->id}", [
+            'publish_consent' => true, 'attribution_name' => 'Aina R.',
+        ], $headers)->assertOk()->assertJsonPath('data.wall_blockers', []);
+
+        // Log mode always needs the quote, and the name once consent is logged.
+        $this->postJson('/api/v1/admin/feedback', [
+            'mode' => 'log', 'overall' => 5, 'publish_consent' => true,
+        ], $headers)->assertUnprocessable()->assertJsonValidationErrors(['attribution_name', 'praise']);
+        $this->postJson('/api/v1/admin/feedback', [
+            'mode' => 'log', 'overall' => 5,
+        ], $headers)->assertUnprocessable()->assertJsonValidationErrors('praise');
+    }
+
+    public function test_legacy_incomplete_reviews_still_save_but_never_publish(): void
+    {
+        $headers = $this->adminHeaders();
+
+        // Consented on the old form without a quote: other edits still save —
+        // the rule judges what a save changes, not the row as it stands.
+        $consentedNoQuote = $this->makeFeedback([
+            'overall' => 5, 'publish_consent' => true, 'attribution_name' => 'Ash',
+        ]);
+        $this->putJson("/api/v1/admin/feedback/{$consentedNoQuote->id}", [
+            'publish_consent' => true, 'attribution_name' => 'Ash', 'featured' => true,
+        ], $headers)->assertOk();
+        $this->postJson("/api/v1/admin/feedback/{$consentedNoQuote->id}/status", [
+            'status' => 'published',
+        ], $headers)->assertUnprocessable()->assertJsonPath('missing', ['praise']);
+
+        // Published before the rule, consented but nameless (hidden from the
+        // wall): adding the approved name saves and puts it on the wall.
+        $nameless = $this->makeFeedback([
+            'overall' => 5, 'status' => 'published', 'publish_consent' => true,
+            'praise' => 'Met my expectations.', 'published_at' => now(),
+        ]);
+        $this->putJson("/api/v1/admin/feedback/{$nameless->id}", [
+            'publish_consent' => true, 'attribution_name' => null, 'sort_order' => 0,
+        ], $headers)->assertOk();                                  // unchanged, still hidden
+        $this->assertFalse($nameless->fresh()->isOnWall());
+
+        $this->putJson("/api/v1/admin/feedback/{$nameless->id}", [
+            'publish_consent' => true, 'attribution_name' => 'T. Rahman',
+        ], $headers)->assertOk()->assertJsonPath('data.on_wall', true);
+    }
+
+    public function test_a_published_review_cannot_be_edited_off_the_wall_in_place(): void
+    {
+        $headers = $this->adminHeaders();
+        $feedback = $this->makeFeedback([
+            'overall' => 5, 'status' => 'published', 'publish_consent' => true,
+            'attribution_name' => 'Aina R.', 'praise' => 'Gorgeous UI.', 'published_at' => now(),
+        ]);
+
+        // Withdrawing consent on a published review would leave it published-but-hidden.
+        $this->putJson("/api/v1/admin/feedback/{$feedback->id}", [
+            'publish_consent' => false,
+        ], $headers)
+            ->assertUnprocessable()
+            ->assertJsonPath('message', 'A published review needs the client’s consent — archive it first to change that.');
+
+        $this->putJson("/api/v1/admin/feedback/{$feedback->id}", [
+            'attribution_name' => null,
+        ], $headers)->assertUnprocessable()->assertJsonValidationErrors('attribution_name');
+
+        $this->assertTrue($feedback->fresh()->isOnWall());
+
+        // Archive, then withdraw — the two-step path the message points to.
+        $this->postJson("/api/v1/admin/feedback/{$feedback->id}/status", ['status' => 'archived'], $headers)->assertOk();
+        $this->putJson("/api/v1/admin/feedback/{$feedback->id}", [
+            'publish_consent' => false,
+        ], $headers)->assertOk();
+
+        // Unrelated edits to a complete published review still save.
+        $other = $this->makeFeedback([
+            'overall' => 4, 'status' => 'published', 'publish_consent' => true,
+            'attribution_name' => 'B. Tan', 'praise' => 'Solid.', 'published_at' => now(),
+        ]);
+        $this->putJson("/api/v1/admin/feedback/{$other->id}", ['featured' => true], $headers)->assertOk();
+    }
+
     public function test_publishing_with_consent_stamps_published_at_once(): void
     {
         $headers = $this->adminHeaders();
         $feedback = $this->makeFeedback([
             'overall' => 5, 'publish_consent' => true, 'attribution_name' => 'Aina R.',
+            'praise' => 'Fast, precise, and the UI is gorgeous.',
         ]);
 
         $this->postJson("/api/v1/admin/feedback/{$feedback->id}/status", [
@@ -151,12 +284,22 @@ class FeedbackModuleTest extends TestCase
 
     // ── Public testimonial wall ──────────────────────────────────────────
 
-    public function test_testimonials_returns_only_published_and_consented_in_wall_order(): void
+    public function test_testimonials_returns_only_complete_published_reviews_in_wall_order(): void
     {
-        // Noise: pending, and published-without-consent (shouldn't be reachable
-        // through the API, but the feed must filter it regardless).
+        // Noise: pending; published-without-consent; and published + consented
+        // rows missing the name or the quote (the guard now refuses all three,
+        // but rows from before it exist — the feed must never send them: it
+        // rides the home page's SSR payload, so "hidden" would still be public).
         $this->makeFeedback(['overall' => 5]);
         $this->makeFeedback(['overall' => 5, 'status' => 'published', 'publish_consent' => false]);
+        $this->makeFeedback([
+            'overall' => 5, 'status' => 'published', 'publish_consent' => true,
+            'project_label' => 'Portfolio for a nameless client', 'praise' => 'Met my expectations.',
+        ]);
+        $this->makeFeedback([
+            'overall' => 5, 'status' => 'published', 'publish_consent' => true,
+            'attribution_name' => 'K. Lim', 'praise' => '   ',
+        ]);
 
         $second = $this->makeFeedback([
             'overall' => 4, 'status' => 'published', 'publish_consent' => true,
@@ -172,6 +315,7 @@ class FeedbackModuleTest extends TestCase
         $res = $this->getJson('/api/v1/testimonials')->assertOk()->json('data');
 
         $this->assertCount(2, $res);
+        $this->assertNotContains('Portfolio for a nameless client', array_column($res, 'project_label'));
         $this->assertSame('Aina R.', $res[0]['attribution_name']);   // featured pins first
         $this->assertSame('B. Tan', $res[1]['attribution_name']);
         // Wall-safe fields only — no email, token, or improve text.
@@ -179,6 +323,11 @@ class FeedbackModuleTest extends TestCase
             ['attribution_name', 'attribution_role', 'project_label', 'overall', 'praise'],
             array_keys($res[0]),
         );
+
+        // The admin index tells "published" apart from "on the homepage".
+        $this->getJson('/api/v1/admin/feedback', $this->adminHeaders())
+            ->assertJsonPath('stats.published', 5)
+            ->assertJsonPath('stats.on_wall', 2);
 
         // Observer invalidation: unpublishing drops the row on the next read.
         $featured->update(['status' => 'archived']);

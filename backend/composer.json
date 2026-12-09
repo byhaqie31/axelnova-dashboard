@@ -4,12 +4,12 @@
     "keywords": ["laravel"],
     "license": "proprietary",
     "require": {
-        "php": "^8.2",
-        "laravel/framework": "^11.0",
+        "php": "^8.3",
+        "guzzlehttp/guzzle": "^7.0",
+        "laravel/framework": "^13.0",
         "laravel/sanctum": "^4.0",
-        "spatie/laravel-data": "^4.0",
         "spatie/laravel-activitylog": "^4.8",
-        "guzzlehttp/guzzle": "^7.0"
+        "spatie/laravel-data": "^4.0"
     },
     "require-dev": {
         "fakerphp/faker": "^1.23",
@@ -49,38 +49,7 @@
     "config": {
         "optimize-autoloader": true,
         "preferred-install": "dist",
-        "sort-packages": true,
-        "audit": {
-            "ignore": {
-                "PKSA-m5cs-t1y6-qpcs": "Fixed only in Laravel 12 — app uses unguessable public_token links, not temporary signed URLs. Re-check at the L12 upgrade.",
-                "PKSA-3r5d-mb8f-1qw9": "Fixed only in Laravel 12 (CRLF in default email rule). Re-check at the L12 upgrade.",
-                "PKSA-mdq4-51ck-6kdq": "Duplicate advisory of PKSA-3r5d-mb8f-1qw9 (CVE-2026-48019). Re-check at the L12 upgrade.",
-                "PKSA-d5tc-s1qs-h781": "Fixed only in Laravel 12 (XSS in the debug error page, CVE-2026-102279). Production runs APP_DEBUG=false, so the debug page never renders. Re-check at the L12 upgrade.",
-                "PKSA-gzfy-jkc7-87gz": "Fixed only in Laravel 12.67 (SQL injection in the PostgreSQL grammar). Not used: the app runs on MySQL only. Re-check at the L12 upgrade.",
-                "PKSA-zqv1-wb2k-m778": "Fixed only in Laravel 13.43 (JsonSchema Deserializer $ref chains). Not used: the app never uses Illuminate\\JsonSchema. Re-check at the L12 upgrade.",
-                "PKSA-4wqj-2k6d-zyg3": "Fixed only in Laravel 12.67 (Storage signed URL mode confusion). Not used: no Storage temporary / signed URLs. Re-check at the L12 upgrade.",
-                "PKSA-ttj4-387d-f4dg": "Fixed only in Laravel 12.72 (temporary signed URL expiration bypass). Not used: no temporary signed routes (links use unguessable tokens). Re-check at the L12 upgrade.",
-                "PKSA-z7tc-rpn4-1cc2": "Fixed only in Laravel 12.72 (temporary signed URL expiration bypass, numeric route keys). Not used: no temporary signed routes. Re-check at the L12 upgrade.",
-                "PKSA-2jm5-zg8t-gmsk": "Fixed only in Laravel 12.73 (TrustProxies Forge/Vapor auto-detection IP spoofing). Not used: bootstrap/app.php trusts an explicit proxy list, no auto-detection. Re-check at the L12 upgrade.",
-                "PKSA-sgm8-1xcp-bj7c": "Fixed only in Laravel 12.53 (broadcasting JSONP token leak). Not used: the app has no broadcasting. Re-check at the L12 upgrade.",
-                "PKSA-yxbx-3c9s-cjt9": "Fixed only in Laravel 12.71 (Concurrency process task output injection). Not used: the Concurrency facade is never called. Re-check at the L12 upgrade.",
-                "PKSA-3x2y-3rbt-8qtd": "Fixed only in Laravel 12.73 (unescaped bound attributes on dynamic Blade components). Not used: no <x-dynamic-component>. Re-check at the L12 upgrade.",
-                "PKSA-4zx3-v5y3-4kd2": "Fixed only in Laravel 12.73 (file validation bypass via an empty input). Not used: no file / image validation rules anywhere in app/Http. Re-check at the L12 upgrade.",
-                "PKSA-273f-gxck-7gpy": "HIGH. Fixed only in Laravel 12.74 (DoS via a crafted JSON request body). Applies: the public forms post JSON. Every public POST is per-IP throttled in production, behind Cloudflare. Accepted until the L12 upgrade (next PR).",
-                "PKSA-7567-ypy7-f3yn": "HIGH. Fixed only in Laravel 12.74 (numeric validation exhausted by extreme exponents). Applies: numeric rules on request input. Public POSTs are per-IP throttled in production. Accepted until the L12 upgrade (next PR).",
-                "PKSA-16fm-tg19-kz9f": "Fixed only in Laravel 12.73 (regex backtracking in the decimal rule). Applies: decimal rules (mostly admin forms behind Sanctum). Accepted until the L12 upgrade (next PR).",
-                "PKSA-xggw-63vc-6cjz": "Fixed only in Laravel 12.72 (email validation DoS via oversized Unicode domains). Applies: the public forms validate email; per-IP throttled in production. Accepted until the L12 upgrade (next PR).",
-                "PKSA-7fhc-d1t3-wccc": "Fixed only in Laravel 12.67 (in / Rule::in loose-comparison bypass). Applies: in rules are used. Accepted until the L12 upgrade (next PR).",
-                "PKSA-nrwf-drgv-dtyn": "Fixed only in Laravel 12.73 (exists rule bypass with integer / boolean input on MySQL). Applies: exists rules are used. Accepted until the L12 upgrade (next PR).",
-                "PKSA-sr9t-nhyt-2gqs": "Fixed only in Laravel 12.73 (Rule::exists / Rule::unique where() values read as reserved). Applies: used on admin forms behind Sanctum. Accepted until the L12 upgrade (next PR).",
-                "PKSA-6gnv-zb3x-x4nv": "Fixed only in Laravel 12.72 (nested sometimes rules skipped for __missing__). Applies: sometimes rules are used. Accepted until the L12 upgrade (next PR).",
-                "PKSA-nbbk-znnv-3y2b": "Fixed only in Laravel 12.73 (empty array key validation bypass). Applies to validated array input. Accepted until the L12 upgrade (next PR).",
-                "PKSA-qvhs-ry2j-51w5": "Fixed only in Laravel 12.73 (mass-assignment guard bypass via attribute-name normalization). Models use $fillable. Accepted until the L12 upgrade (next PR).",
-                "PKSA-ckqv-7yzv-gvdp": "Fixed only in Laravel 12.73 (Sanctum guard resolving the lowest-ID user inside eager-loaded Eloquent evaluation). The app authenticates with Sanctum. Accepted until the L12 upgrade (next PR).",
-                "PKSA-c3qv-pyjx-rn63": "Fixed only in Laravel 12.73 (XSS via unescaped Stringable values in a Blade component attribute bag). Blade components render the emails from server-built values. Accepted until the L12 upgrade (next PR).",
-                "PKSA-zz6c-99qn-3hnd": "Fixed only in Laravel 12.73 (Markdown secured encoding bypassed with cached views). Markdown is rendered in places. Accepted until the L12 upgrade (next PR)."
-            }
-        }
+        "sort-packages": true
     },
     "minimum-stability": "stable",
     "prefer-stable": true

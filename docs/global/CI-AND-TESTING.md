@@ -4,9 +4,15 @@ Quality and security gates for the monorepo. Two PR workflows plus the deploy pi
 
 | Workflow | Trigger | What it proves |
 |---|---|---|
-| [ci.yml](../../.github/workflows/ci.yml) | PR → main | Code quality + security: backend Pint/PHPUnit/composer-audit, frontend ESLint/vue-tsc/vitest/npm-audit |
+| [ci.yml](../../.github/workflows/ci.yml) | PR → main | Code quality + security: backend Pint/PHPUnit/composer-audit, frontend ESLint/vue-tsc/vitest/npm-audit, connector tsc/dry-run bundle/npm-audit, and a gitleaks secret scan of the PR's commits |
 | [build-check.yml](../../.github/workflows/build-check.yml) | PR → main | Both Docker images still build |
-| [deploy.yml](../../.github/workflows/deploy.yml) | merge → main | Ships to the VPS (see [DEPLOY.md](./DEPLOY.md)) |
+| [deploy-ghcr.yml](../../.github/workflows/deploy-ghcr.yml) | merge → main | Builds + pushes the images, ships to the VPS, tags the release (see [DEPLOY.md](./DEPLOY.md)) |
+| [deploy.yml](../../.github/workflows/deploy.yml) | manual only | Legacy build-on-VPS path, kept as a rollback |
+
+All six PR checks are **required** on `main`. Every workflow declares
+least-privilege `permissions:` and pins its actions to commit SHAs — the
+secret scan, its allowlist rules and the workflow-hardening rules live in
+[SECURITY.md](./SECURITY.md).
 
 ## Backend tests (PHPUnit)
 
@@ -93,18 +99,12 @@ single files — after editing them on the host, `docker compose up -d --force-r
 
 ## Dependency audits
 
-- **Backend**: `composer audit` fails CI on any new advisory. Laravel 11 framework
-  advisories that are only fixed in **Laravel 12 / 13** are acknowledged in
-  `composer.json` → `config.audit.ignore` — 27 since the 2026-12-07 batch, each with
-  its reason: the feature isn't used here (PostgreSQL, broadcasting, temporary signed
-  URLs, …) or the risk is accepted until the L12 upgrade. Two of the accepted ones
-  are **high** (DoS via a crafted JSON body, and via numeric exponents) and reachable
-  from the throttled public forms, so the L12 upgrade is the next piece of work;
-  remove the entries when it lands. Since Composer 2.10, `composer update
-  laravel/framework` refuses every 11.x release (each carries an L12-only advisory):
-  pass `--no-blocking` for that one targeted update — moving up within 11.x still
-  fixes what 11.x can fix (11.57.2 closed the critical TokenGuard bypass).
-  `composer install` from the lock isn't blocked. Bump a transitive package on its own
+- **Backend**: `composer audit` fails CI on any new advisory. There is **no ignore
+  list** (`composer.json` has no `config.audit.ignore`): the Laravel 13 upgrade
+  (2026-12-09) cleared all 27 Laravel-11-only advisories the list used to carry, and
+  `composer audit` reports none. If an advisory ever has no patched release, add it
+  back under `config.audit.ignore` with its reason and a re-check note — prefer a
+  targeted `composer update <package>` whenever a fix exists. Bump a transitive package on its own
   (`composer update symfony/http-foundation symfony/yaml`, 2026-10-21) and run the
   suite afterwards — a patch release can still change behaviour: http-foundation
   7.4.21 made `IpUtils::isPrivateIp()` treat the RFC 5737 documentation ranges as
@@ -115,10 +115,14 @@ single files — after editing them on the host, `docker compose up -d --force-r
   npm itself has no way to acknowledge an advisory, so advisories **with no patched
   release** are allowlisted by GHSA id in
   [frontend/audit-ci.jsonc](../../frontend/audit-ci.jsonc), each with the reason it
-  is acceptable and the condition for removing it. Current entries (2026-12): the
-  `simple-git` 3.36 family only (dev-only, via `@nuxt/devtools` 3.x; fixed in
-  simple-git 4, which needs devtools 4) — the `braces` and `node-forge` entries went
-  on 2026-12-07 once audit-ci stopped finding them. When the fix exists but sits
+  is acceptable and the condition for removing it. Current entries: **none**
+  (2026-12-09) — the `simple-git` 3.36 family left with Nuxt 4.7.1 +
+  `@nuxt/devtools` 4 (a devDependency since Nuxt 4.7 stopped bundling it; devtools 4
+  doesn't use simple-git at all), and the `braces` and `node-forge` entries went
+  on 2026-12-07 once audit-ci stopped finding them. Still open but below the gate:
+  two moderate `minimatch` advisories reached only through nitropack's build-time
+  `archiver` → `readdir-glob` (which caps minimatch at `^10`; fixed in 11), and a
+  low `esbuild` dev-server advisory — neither ships in the production server. When the fix exists but sits
   outside what the parent allows, force it with `overrides` instead of allowlisting:
   **`tar` is pinned to `^8.0.2`** (2026-12-07; ~20 advisories fixed only in 8.x). Its
   only path is nuxt → nitropack → `@vercel/nft` → `@mapbox/node-pre-gyp` 2.0.3, the
@@ -164,3 +168,8 @@ docker build -t axelnova-frontend-check frontend/
 docker run -d --name fe-check -p 127.0.0.1:3998:3000 -e NODE_ENV=production axelnova-frontend-check
 curl -o /dev/null -w '%{http_code}\n' http://127.0.0.1:3998/   # must be 200, not 500
 ```
+
+Re-verified **2026-12-09** after the Nuxt 4.5.2 → 4.7.1 / `@nuxt/devtools` 4 upgrade:
+the lockfile holds a single `nostics` (1.2.0), and the production image served `/`,
+`/services` and `/blog` with 200 — plus the swr cache and `POST /_cache/purge`
+behaved as before (`{"purged":3}` after warming three pages).

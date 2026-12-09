@@ -244,6 +244,20 @@ Non-deploy checks that are safe to run any time: `npm run typecheck`, `npx wrang
 
 `workers-oauth-provider` runs the OAuth 2.1 flow (discovery, `/token`, dynamic client registration); claude.ai registers itself automatically. The security boundary is the **login gate** at `/authorize` (`src/auth.ts`): a correct `ACCESS_USERNAME` + `ACCESS_PASSWORD` (the static, single-user credential) completes the grant. No user database. If claude.ai's *advanced settings* ask for an OAuth client id/secret, leave them blank — DCR fills them in.
 
+### Dependencies — pinned as a set
+
+The Worker runs on `agents`' **`McpAgent`** with the **v1 MCP SDK**. `agents` names the exact SDK versions it was built against as (optional) peers, so they move together and the pins in `connector/package.json` must match the `agents` release:
+
+| Package | Pin | Why |
+|---|---|---|
+| `agents` | `^0.35.1` | `McpAgent` + `McpAgent.serve("/mcp")`. `McpAgent` is marked deprecated upstream but supported; moving to `createMcpHandler` + SDK v2 is a separate migration |
+| `@modelcontextprotocol/sdk` | `1.32.2` exact | `agents`' peer — one shared copy, or `McpAgent` and our `McpServer` disagree. Keep importing `McpServer` from `@modelcontextprotocol/sdk/server/mcp.js` |
+| `@modelcontextprotocol/server` | `2.4.0` exact | `agents`' peer. Unused by our code, but `agents/mcp` imports it, so the **bundle fails without it** even though `tsc` passes |
+
+To upgrade `agents`: read its peers (`npm view agents@<v> peerDependencies`), set all three in `package.json` at once, `npm install`, then run the CI connector job's checks locally (`npm run typecheck`, `npx wrangler deploy --dry-run --outdir /tmp/x`, `npm audit --omit=dev`). Installing them one at a time leaves the old `agents` holding a nested SDK copy. `wrangler` 4.172+ needs **Node ≥ 22.12** (ci.yml and deploy-connector.yml both use 22). Every PR runs the `Connector (typecheck + bundle + audit)` CI job ([SECURITY.md](./SECURITY.md#the-pr-gates)).
+
+Upgraded 2026-12-09 (agents 0.17 → 0.35, SDK 1.29 → 1.32.2) to clear 2 critical + 12 high advisories; verified with a local `wrangler dev` run through the full OAuth flow, `initialize`, `tools/list` (22 tools) and a tool call.
+
 ## Adding it in claude.ai
 
 1. **Settings → Connectors → Add custom connector** (Customize → Connectors).

@@ -1,7 +1,7 @@
 <?php
 
 use Illuminate\Cookie\Middleware\EncryptCookies;
-use Illuminate\Foundation\Http\Middleware\ValidateCsrfToken;
+use Illuminate\Foundation\Http\Middleware\PreventRequestForgery;
 use Laravel\Sanctum\Http\Middleware\AuthenticateSession;
 use Laravel\Sanctum\Sanctum;
 
@@ -84,7 +84,11 @@ return [
     'middleware' => [
         'authenticate_session' => AuthenticateSession::class,
         'encrypt_cookies' => EncryptCookies::class,
-        'validate_csrf_token' => ValidateCsrfToken::class,
+        // Laravel 13's CSRF middleware (ValidateCsrfToken is now a deprecated
+        // alias): a same-origin request (Sec-Fetch-Site) passes on origin alone,
+        // anything else still needs the XSRF token — so the local SPA (port
+        // 3003 → 8003, "same-site") keeps working through the token check.
+        'validate_csrf_token' => PreventRequestForgery::class,
     ],
 
 ];

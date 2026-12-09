@@ -35,6 +35,10 @@ class FeedbackResource extends JsonResource
             // request email carries, exposed so the portal can offer copy-link.
             'public_url' => rtrim((string) config('services.frontend.public_url'), '/')."/feedback/{$this->public_token}",
             'status' => $this->status,
+            // Wall readiness (Feedback::wallBlockers / isOnWall) — the portal
+            // gates Publish on it and flags a published review the wall hides.
+            'wall_blockers' => $this->wallBlockers(),
+            'on_wall' => $this->isOnWall(),
             'source' => $this->source,
             'featured' => $this->featured,
             'sort_order' => $this->sort_order,

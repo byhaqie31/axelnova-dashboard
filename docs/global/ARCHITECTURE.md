@@ -5,7 +5,7 @@
 ```
 axelnova-dashboard/
   frontend/          Nuxt 4 portfolio + quote builder frontend
-  backend/           Laravel 11 API
+  backend/           Laravel 13 API
   docs/
     global/          ARCHITECTURE.md (this file), DEPLOY.md, QUOTE_BUILDER.md, DOCUMENT-GENERATION.md, README.md
     frontend/        UI-STANDARDS.md, *-COMPONENTS.md
@@ -17,7 +17,7 @@ axelnova-dashboard/
 | Layer | Technology |
 |-------|-----------|
 | Frontend | Nuxt 4, Vue 3, TypeScript, @nuxt/ui v4, Tailwind CSS v4 |
-| Backend | Laravel 11, PHP 8.4+ |
+| Backend | Laravel 13, PHP 8.4 (8.3+) |
 | Database | MySQL 8 (shared via [axelnova-infra](../../../axelnova-infra/)) |
 | Queue | Laravel database queue |
 | Email | Resend over SMTP in prod with the Hostinger mailbox as automatic backup (`failover`), Mailtrap in dev; HTML templates from the owner's design kit; every send logged in `email_logs` — see [EMAIL-SYSTEM.md](./EMAIL-SYSTEM.md) |
@@ -75,7 +75,7 @@ axelnova-dashboard/
 
 | Table | Purpose |
 |-------|---------|
-| `feedback` | One review per order — `ORDERS \|\|--o\| FEEDBACK : "reviewed by"` (`order_id` unique + nullable so admin can log standalone feedback; `client_id` denormalised). Token-gated client submission (`public_token`), `AXNF-` reference codes, overall + four dimension scores + NPS, publish lifecycle `pending → approved → published` gated on `publish_consent`. Soft-deletes |
+| `feedback` | One review per order — `ORDERS \|\|--o\| FEEDBACK : "reviewed by"` (`order_id` unique + nullable so admin can log standalone feedback; `client_id` denormalised). Token-gated client submission (`public_token`), `AXNF-` reference codes, overall + four dimension scores + NPS, publish lifecycle `pending → approved → published` gated on `publish_consent` + `attribution_name` + `praise` (`Feedback::wallBlockers()` — nothing is published only to be hidden). Soft-deletes |
 
 ### Email log (see [EMAIL-SYSTEM.md](./EMAIL-SYSTEM.md))
 
@@ -372,7 +372,7 @@ GET  /v1/team/analytics/overview     Sanctum workspace + role:founder,marketer �
 
 ## Frontend routes
 
-Public marketing routes (`/`, `/about`, `/company`, `/contact`, `/services{,/**}`, `/projects{,/**}`, `/collaborations{,/**}`, `/support`, `/blog{,/**}`, `/legal/**`) are cached with `swr` route rules in [frontend/nuxt.config.ts](../../frontend/nuxt.config.ts). Everything authenticated or per-recipient — `/admin`, `/portal`, `/team`, `/partners`, `/quote/**`, `/feedback/**`, `/proposals/**` — is deliberately excluded and must stay that way, since caching those would serve one visitor's page to another. A live blog change purges the cache on demand (`BlogPostObserver` → `SiteCache` → Nuxt `POST /_cache/purge`). The discovery files `/feed.xml` and `/llms.txt` carry the same `swr` rule and are dropped by the same purge. See [DEPLOY.md § Page caching](./DEPLOY.md#page-caching) and [SEO-AND-DISCOVERY.md](./SEO-AND-DISCOVERY.md).
+Public marketing routes (`/`, `/about`, `/company`, `/contact`, `/services{,/**}`, `/projects{,/**}`, `/collaborations{,/**}`, `/support`, `/blog{,/**}`, `/legal/**`) are cached with `swr` route rules in [frontend/nuxt.config.ts](../../frontend/nuxt.config.ts). Everything authenticated or per-recipient — `/admin`, `/portal`, `/team`, `/partners`, `/quote/**`, `/feedback/**`, `/proposals/**` — is deliberately excluded and must stay that way, since caching those would serve one visitor's page to another. A live blog change purges the cache on demand (`BlogPostObserver` → `SiteCache` → Nuxt `POST /_cache/purge`), as do live catalogue changes and changes to reviews on the homepage testimonial wall (`FeedbackObserver`). The discovery files `/feed.xml` and `/llms.txt` carry the same `swr` rule and are dropped by the same purge. See [DEPLOY.md § Page caching](./DEPLOY.md#page-caching) and [SEO-AND-DISCOVERY.md](./SEO-AND-DISCOVERY.md).
 
 
 ```

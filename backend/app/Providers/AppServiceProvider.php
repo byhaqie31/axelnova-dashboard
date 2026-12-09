@@ -50,7 +50,7 @@ class AppServiceProvider extends ServiceProvider
         // The ledger's only writer of derived paid caches.
         Payment::observe(PaymentObserver::class);
 
-        // Testimonial-wall cache invalidation (public_testimonials_v1).
+        // Testimonial-wall feed cache (public_testimonials_v2) + page-cache purge.
         Feedback::observe(FeedbackObserver::class);
 
         // Public page-cache purge — a published blog change shows instantly.
@@ -105,10 +105,13 @@ class AppServiceProvider extends ServiceProvider
         // `tagged` wraps a sending route so the email log knows which one —
         // Resend or the Hostinger backup — carried each message.
         $this->app->singleton(MailRouteRecorder::class);
+        // Captured, not $this: Laravel 13 binds manager `extend` callbacks to the
+        // manager, so $this inside would no longer be this provider.
+        $app = $this->app;
         Mail::extend('tagged', fn (array $config) => new RouteTaggingTransport(
-            $this->app->make('mail.manager')->createSymfonyTransport($config['inner']),
+            $app->make('mail.manager')->createSymfonyTransport($config['inner']),
             $config['route'],
-            $this->app->make(MailRouteRecorder::class),
+            $app->make(MailRouteRecorder::class),
         ));
     }
 

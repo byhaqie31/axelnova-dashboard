@@ -9,6 +9,10 @@ on:
   #     - main
   workflow_dispatch:
 
+# Least privilege (docs/global/SECURITY.md): this job only SSHes to the VPS and
+# never touches the repo through the GITHUB_TOKEN, so the token gets nothing.
+permissions: {}
+
 # Prevent two deploys racing each other; second push waits for first to finish.
 concurrency:
   group: deploy-prod
@@ -22,7 +26,7 @@ jobs:
 
     steps:
       - name: Deploy via SSH
-        uses: appleboy/ssh-action@v1.2.0
+        uses: appleboy/ssh-action@7eaf76671a0d7eec5d98ee897acda4f968735a17 # v1.2.0
         with:
           host: ${{ secrets.VPS_HOST }}
           username: ${{ secrets.VPS_USER }}
