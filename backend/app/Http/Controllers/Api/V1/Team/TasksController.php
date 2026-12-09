@@ -41,10 +41,14 @@ class TasksController extends Controller
     {
         $user = $request->user();
 
-        $pool = $this->feedQuery()
-            ->whereNull('assignee_id')
-            ->where('status', 'open')
-            ->get();
+        // A collaborator works only what they're assigned — the pick-up pool is
+        // internal work, so they never see it (and claim() refuses them).
+        $pool = $user->isCollaborator()
+            ? collect()
+            : $this->feedQuery()
+                ->whereNull('assignee_id')
+                ->where('status', 'open')
+                ->get();
 
         $mine = $this->feedQuery()
             ->where('assignee_id', $user->id)
@@ -83,6 +87,10 @@ class TasksController extends Controller
      */
     public function claim(Request $request, Task $task): JsonResponse|TaskResource
     {
+        if ($request->user()->isCollaborator()) {
+            return response()->json(['message' => 'Collaborators work on assigned tasks only.'], 403);
+        }
+
         $claimed = DB::transaction(function () use ($request, $task) {
             $fresh = Task::whereKey($task->id)->lockForUpdate()->first();
 

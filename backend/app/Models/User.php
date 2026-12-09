@@ -21,10 +21,20 @@ class User extends Authenticatable
      * lets the founder preview the team workspace, and `role:workspace` gates
      * on this list.
      */
-    public const WORKSPACE_ROLES = ['founder', 'marketer', 'engineer'];
+    public const WORKSPACE_ROLES = ['founder', 'marketer', 'engineer', self::ROLE_COLLABORATOR];
+
+    /**
+     * An outside engineer / dev on project work, paid on AGREED TERMS (one-off
+     * payouts — never the monthly run, no allowance). In the workspace they see
+     * only the tasks assigned to them (no pick-up pool, no claiming), and on
+     * Payroll they sit in their own section, outside the team figures.
+     * `agreed_terms` holds what was agreed. Not a studio (collaboration_partners)
+     * and not a referral partner (the partner portal's ExternalAccount).
+     */
+    public const ROLE_COLLABORATOR = 'collaborator';
 
     protected $fillable = [
-        'name', 'email', 'password', 'role', 'availability', 'monthly_allowance_myr',
+        'name', 'email', 'password', 'role', 'availability', 'monthly_allowance_myr', 'agreed_terms',
         // Teammate-filled profile (self-serve on /team/profile) — contact, bank, address.
         'phone', 'bank_name', 'bank_account_number', 'bank_account_holder',
         'address_line1', 'address_line2', 'city', 'postcode', 'state', 'country',
@@ -80,6 +90,12 @@ class User extends Authenticatable
     public function isFounder(): bool
     {
         return $this->role === 'founder';
+    }
+
+    /** Paid on agreed terms, outside the monthly run — see ROLE_COLLABORATOR. */
+    public function isCollaborator(): bool
+    {
+        return $this->role === self::ROLE_COLLABORATOR;
     }
 
     /** Set by the founder via /admin/users (Task 8) — a persistent lockout, not just a signed-out session. */
