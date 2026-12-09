@@ -56,6 +56,8 @@ All colors are semantic CSS variables defined in `:root` (light) and `.dark` (da
 | `--color-success` | `#30D158` | (same) | Positive status |
 | `--color-warning` | `#FF9F0A` | (same) | In-progress |
 | `--color-danger` | `#FF3B30` | (same) | Destructive |
+| `--color-rating` | `#FFCC00` (Apple Yellow) | `#FFD60A` | Filled star in a star rating (`TestimonialCard`). Rating only — never a status |
+| `--color-rating-edge` | `#B8860B` | `#FFD60A` | Outline drawn over each filled star. Yellow on our light surfaces is ~1.5:1, so the light-mode edge (3.15:1 on `--color-bg-elevated`) keeps the star shape legible; dark mode needs none, so it matches the fill |
 
 **Status pill tokens** (`--status-<key>-fg` / `-bg`, read by `.status-pill[data-status="<key>"]` and `AdminStatusPill.vue`). The quotation-revision pair:
 

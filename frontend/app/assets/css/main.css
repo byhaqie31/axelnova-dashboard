@@ -81,6 +81,12 @@
   --color-warning: #FF9F0A;
   --color-danger:  #FF3B30;
 
+  /* Star ratings (TestimonialCard) — Apple system yellow fill. Yellow on our
+     near-white surfaces is ~1.5:1, so light mode adds a darker-gold edge
+     (#B8860B, 3.15:1 on --color-bg-elevated) to keep the shape legible. */
+  --color-rating: #FFCC00;
+  --color-rating-edge: #B8860B;
+
   /* Chart series — the categorical pair for two-series charts (Revenue).
      Validated, not eyeballed: CVD separation ΔE ~30 (protan) / ~29 (tritan)
      against --color-accent on BOTH surfaces, so the two bars stay tellable
@@ -268,6 +274,9 @@
   --color-success-soft: rgba(48, 209, 88, 0.18);
   --color-warning: #FFB340;
   --color-warning-soft: rgba(255, 179, 64, 0.22);
+  /* Dark surfaces give yellow ~12:1 on its own — the edge matches the fill. */
+  --color-rating: #FFD60A;
+  --color-rating-edge: #FFD60A;
   --color-danger-soft: rgba(255, 69, 58, 0.24);
 
   /* Off-state switch track must still read as a control on dark surfaces */

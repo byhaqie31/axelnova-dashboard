@@ -55,8 +55,10 @@ Static content — commission copy must stay in sync with `pages/public/partners
 reads `GET /v1/testimonials` (server-filtered to published + consented + named + quoted
 reviews — see [FEEDBACK-MODULE.md](../global/FEEDBACK-MODULE.md#testimonial-wall)) and
 renders one `TestimonialCard` per review, three-up from `lg`, each with `reveal`. **Renders
-nothing** when the feed is empty. `TestimonialCard` is the single card markup (stars,
-quote, name, `role · project`): the client feedback form (`pages/public/feedback/[token].vue`)
+nothing** when the feed is empty. `TestimonialCard` is the single card markup (a five-star
+rating — filled `--color-rating` stars with a `--color-rating-edge` outline, the rest
+outlined in `--color-text-tertiary`, one `aria-label` "Rated N out of 5" — then quote,
+name, `role · project`): the client feedback form (`pages/public/feedback/[token].vue`)
 reuses it as the live preview behind "You may publish my words", so the preview is exactly
 what the homepage would show. Extra classes fall through to its root `<figure>`.
 
