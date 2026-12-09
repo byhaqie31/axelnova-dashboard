@@ -9,7 +9,7 @@ import { formatMyr } from '~/utils/money'
 // login on both /v1/admin and /v1/team, not just a signed-out session.
 import StatusPill from '~/components/shared/primitives/StatusPill.vue'
 import { availabilityMeta } from '~/data/availabilityStatuses'
-import { workspaceRoleOptions, roleMeta } from '~/data/workspaceRoles'
+import { workspaceRoleOptions, roleMeta, isCollaboratorRole, type RoleOption } from '~/data/workspaceRoles'
 
 definePageMeta({ layout: 'admin', middleware: 'admin-auth' })
 
@@ -25,10 +25,11 @@ interface UserRecord {
   id: number
   name: string
   email: string
-  role: 'founder' | 'marketer' | 'engineer'
+  role: 'founder' | RoleOption['value']
   tier: 'cockpit' | 'workspace'
   availability: 'available' | 'busy'
   monthly_allowance_myr: number | null
+  agreed_terms: string | null
   deactivated_at: string | null
   // Invited but hasn't chosen a password yet (Phase 2 set-up links).
   setup_pending: boolean
@@ -83,6 +84,7 @@ const roleFilterOptions = [
   { value: 'founder', label: 'Founder' },
   { value: 'marketer', label: 'Marketer' },
   { value: 'engineer', label: 'Engineer' },
+  { value: 'collaborator', label: 'Collaborator' },
 ]
 const statusFilterOptions = [
   { value: '', label: 'All' },
@@ -128,9 +130,11 @@ const saving = ref(false)
 const form = reactive({
   name: '',
   email: '',
-  role: 'marketer' as 'marketer' | 'engineer',
+  role: 'marketer' as RoleOption['value'],
   // '' when blank; Vue auto-casts type="number" v-model input to number once digits are typed
   allowance: '' as string | number,
+  // Collaborators only — what they're paid (they never get an allowance).
+  agreedTerms: '',
 })
 
 // No password is chosen here (Phase 2): the new teammate gets an emailed
@@ -141,6 +145,7 @@ function openCreate() {
   form.email = ''
   form.role = 'marketer'
   form.allowance = ''
+  form.agreedTerms = ''
   slideoverOpen.value = true
 }
 
@@ -160,7 +165,11 @@ async function save() {
     toast.error('Name required', 'Give the teammate a name.')
     return
   }
-  const allowance = form.allowance === '' ? null : Math.round(Number(form.allowance))
+  // A collaborator never carries an allowance (the API clears it too); everyone
+  // else never carries agreed terms.
+  const collaborator = isCollaboratorRole(form.role) && editingUser.value?.role !== 'founder'
+  const allowance = collaborator || form.allowance === '' ? null : Math.round(Number(form.allowance))
+  const agreedTerms = collaborator ? (form.agreedTerms.trim() || null) : null
 
   if (editingUser.value === null) {
     if (!form.email.trim()) {
@@ -176,6 +185,7 @@ async function save() {
           email: form.email.trim(),
           role: form.role,
           monthly_allowance_myr: allowance,
+          agreed_terms: agreedTerms,
         },
       })
       toast.success('Teammate invited', `A set-up link has been emailed to ${form.email.trim()}. It works for 72 hours.`)
@@ -196,6 +206,7 @@ async function save() {
     const body: Record<string, unknown> = {
       name: form.name.trim(),
       monthly_allowance_myr: allowance,
+      agreed_terms: agreedTerms,
     }
     // Founder rows keep their role — the pill group is locked in the template,
     // so never send a role change for one.
@@ -361,7 +372,10 @@ onKeyStroke('Escape', () => {
                   {{ availabilityMeta(u.availability)?.label ?? '—' }}
                 </span>
               </td>
-              <td class="px-4 py-3.5 text-[13px] tabular-nums" style="color: var(--color-text);">{{ fmtMyr(u.monthly_allowance_myr) }}</td>
+              <td class="px-4 py-3.5 text-[13px] tabular-nums" style="color: var(--color-text);">
+                <span v-if="isCollaboratorRole(u.role)" class="text-[12px]" style="color: var(--color-text-tertiary);">Agreed terms</span>
+                <template v-else>{{ fmtMyr(u.monthly_allowance_myr) }}</template>
+              </td>
               <td class="px-4 py-3.5">
                 <StatusPill :status="u.deactivated_at ? 'deactivated' : 'active'" type="user" />
               </td>
@@ -417,7 +431,7 @@ onKeyStroke('Escape', () => {
             <UIcon v-if="u.role === 'founder'" name="i-lucide-crown" class="size-2.5" aria-hidden="true" />
             {{ roleMeta(u.role).label }}
           </span>
-          · {{ availabilityMeta(u.availability)?.label ?? '—' }} · {{ fmtMyr(u.monthly_allowance_myr) }}
+          · {{ availabilityMeta(u.availability)?.label ?? '—' }} · {{ isCollaboratorRole(u.role) ? 'Agreed terms' : fmtMyr(u.monthly_allowance_myr) }}
         </p>
         <div class="pt-2 border-t" :style="{ borderColor: 'var(--color-border)' }">
           <span class="block text-[11px] mb-2.5" :style="{ color: 'var(--color-text-tertiary)' }">Since {{ fmtDate(u.created_at) }}</span>
@@ -499,7 +513,13 @@ onKeyStroke('Escape', () => {
                 </div>
               </div>
 
-              <label class="block">
+              <!-- Collaborators are paid on agreed terms — never a monthly allowance. -->
+              <label v-if="isCollaboratorRole(form.role) && editingUser?.role !== 'founder'" class="block">
+                <span class="text-[11px] font-medium uppercase tracking-wider" style="color: var(--color-text-tertiary);">Agreed terms (optional)</span>
+                <textarea v-model="form.agreedTerms" rows="3" maxlength="2000" placeholder="e.g. RM 3,000 per landing page, 50% upfront" class="contact-input mt-1 w-full resize-y" />
+                <p class="mt-1.5 text-[11px]" style="color: var(--color-text-tertiary);">Shown whenever you record a payment to them. Collaborators get one-off payouts, never the monthly run.</p>
+              </label>
+              <label v-else class="block">
                 <span class="text-[11px] font-medium uppercase tracking-wider" style="color: var(--color-text-tertiary);">Monthly allowance (RM, optional)</span>
                 <input v-model="form.allowance" type="number" min="0" step="1" placeholder="None on file" class="contact-input mt-1 w-full">
                 <p class="mt-1.5 text-[11px]" style="color: var(--color-text-tertiary);">Snapshotted onto each payslip at generation — later changes never rewrite past payslips.</p>

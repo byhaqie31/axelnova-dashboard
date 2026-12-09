@@ -11,6 +11,9 @@ definePageMeta({ layout: 'team', middleware: 'team-auth' })
 useHead({ title: 'Payments — Team' })
 
 const { apiFetch } = useTeamAuth()
+// Collaborators are paid on agreed terms — no allowance, so the intro says so.
+const { me } = useTeamMe()
+const isCollaborator = computed(() => me.value?.role === 'collaborator')
 
 interface PayrollEntry {
   id: number
@@ -107,7 +110,9 @@ function fmtMyr(amount: number | null) {
 <template>
   <div class="max-w-7xl mx-auto px-4 sm:px-6 pt-10 pb-32">
     <h1 class="text-[28px] font-bold tracking-tight mb-1" style="color: var(--color-text);">Payments</h1>
-    <p class="text-[14px] mb-8" style="color: var(--color-text-secondary);">Your payroll records — allowance plus settled task extras, amounts as agreed.</p>
+    <p class="text-[14px] mb-8" style="color: var(--color-text-secondary);">
+      {{ isCollaborator ? 'Your payments — paid on your agreed terms, plus any settled task pay.' : 'Your payroll records — allowance plus settled task extras, amounts as agreed.' }}
+    </p>
 
     <p v-if="error" class="mb-6 text-[13px]" style="color: var(--color-danger);">{{ error }}</p>
 

@@ -57,6 +57,9 @@ onMounted(fetchBoard)
 // (read-only, labelled with the assignee) and Available gains their
 // admin-assigned-but-unstarted tasks. The choice sticks per browser.
 const isFounder = computed(() => me.value?.role === 'founder')
+// Collaborators work only what they're assigned — the API never sends them the
+// pool, so the copy speaks of assigned work instead.
+const isCollaborator = computed(() => me.value?.role === 'collaborator')
 const scope = ref<'mine' | 'team'>('mine')
 const SCOPE_KEY = 'team-tasks-scope'
 onMounted(() => {
@@ -223,7 +226,11 @@ function deadlineInfo(iso: string | null): { label: string, overdue: boolean } |
       <div>
         <h1 class="text-[24px] font-bold tracking-tight" style="color: var(--color-text);">Tasks</h1>
         <p class="text-[14px] mt-1" style="color: var(--color-text-secondary);">
-          {{ teamScope ? 'Everything in flight across the team — your own cards stay actionable.' : 'Pick up work from the pool, move it along, complete it with a note.' }}
+          {{ teamScope
+            ? 'Everything in flight across the team — your own cards stay actionable.'
+            : isCollaborator
+              ? 'The work assigned to you — start it, move it along, complete it with a note.'
+              : 'Pick up work from the pool, move it along, complete it with a note.' }}
         </p>
       </div>
       <!-- Founder-only scope toggle -->
@@ -255,7 +262,7 @@ function deadlineInfo(iso: string | null): { label: string, overdue: boolean } |
           <span class="kanban-count">{{ availableCount }}</span>
         </header>
 
-        <p v-if="!availableCount" class="kanban-empty">Nothing waiting — the pool is empty.</p>
+        <p v-if="!availableCount" class="kanban-empty">{{ isCollaborator ? 'Nothing assigned to you right now.' : 'Nothing waiting — the pool is empty.' }}</p>
 
         <div v-else class="flex flex-col gap-2.5">
           <!-- My admin-assigned, not-yet-started tasks come first: they're mine to start. -->
