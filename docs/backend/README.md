@@ -1,6 +1,6 @@
 # Axel Nova Platform — Backend API
 
-Laravel 11 API for the Axel Nova Ventures platform (`admin.axelnovaventures.com`).
+Laravel 13 API for the Axel Nova Ventures platform (`admin.axelnovaventures.com`).
 
 ## Setup
 

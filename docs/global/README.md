@@ -3,7 +3,7 @@
 Portfolio + client platform for Ahmad Baihaqie / Axel Nova Ventures.
 
 - **Frontend**: Nuxt 4 (TypeScript, Tailwind v4, @nuxt/ui v4) — `axelnovaventures.com` and `admin.axelnovaventures.com`
-- **Backend**: Laravel 11 API (public catalogue + inquiry intake, Sanctum admin)
+- **Backend**: Laravel 13 API (public catalogue + inquiry intake, Sanctum admin)
 - **Database**: shared MySQL 8 from [axelnova-infra](../../../axelnova-infra/)
 
 For full architecture, see [ARCHITECTURE.md](./ARCHITECTURE.md). For pricing config / quote builder details, see [QUOTE_BUILDER.md](./QUOTE_BUILDER.md). For the quotation/invoice/receipt PDF pipeline, see [DOCUMENT-GENERATION.md](./DOCUMENT-GENERATION.md). All other docs live under [docs/](../).
@@ -12,7 +12,7 @@ For full architecture, see [ARCHITECTURE.md](./ARCHITECTURE.md). For pricing con
 
 ```
 axelnova-dashboard/
-  backend/                    Laravel 11 API
+  backend/                    Laravel 13 API
     Dockerfile.dev            Local dev image (PHP 8.4-cli + extensions + artisan serve)
   frontend/                   Nuxt 4 app
     Dockerfile.dev            Local dev image (node:22-alpine + Nuxt dev server)

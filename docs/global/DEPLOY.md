@@ -57,7 +57,7 @@ Test the bump rules locally in a throwaway repo, never against this one's tags: 
 | Cloudflare Tunnel | `cloudflared` systemd service, config `/etc/cloudflared/config.yml` | **Public entry point.** Dials out to Cloudflare and holds 4 QUIC connections; every hostname maps to `https://127.0.0.1:443` (`noTLSVerify`, loopback hop). Tunnel `axelnova`, id `db431d01-ce3e-4155-b929-46ea2e3bac73` |
 | nginx (system) | `/etc/nginx/sites-available/axelnovaventures.com` | TLS terminator + reverse proxy, now reached from loopback by `cloudflared`. Routes `/api/*` → `127.0.0.1:8003`, everything else → `127.0.0.1:3003` |
 | Frontend (Nuxt 4 SSR) | `axelnova-frontend` container | Built from [frontend/Dockerfile](./frontend/Dockerfile), port 3000 → host 3003 |
-| Backend (Laravel 11) | `axelnova-backend` container | nginx + php-fpm via supervisord, built from [backend/Dockerfile](./backend/Dockerfile), port 8003 |
+| Backend (Laravel 13) | `axelnova-backend` container | nginx + php-fpm via supervisord, built from [backend/Dockerfile](./backend/Dockerfile), port 8003 |
 | Queue worker | `axelnova-queue` container | Same image as backend; runs `php artisan queue:work`. Healthcheck disabled (no HTTP server) |
 | Scheduler | `axelnova-scheduler` container | Same image; runs `php artisan schedule:work` (tasks in `routes/console.php`, e.g. the hourly quote-expiry sweep). **Exactly one** — a second instance would run every task twice. Healthcheck disabled |
 | MySQL | `axelnova-mysql` (shared infra at `~/infra/`) | Shared with portfolio-v2; reachable as `mysql:3306` from app containers via `axelnova-shared` Docker network |
@@ -131,11 +131,15 @@ The cache lives in the Nuxt server process (Nitro storage), **not** at Cloudflar
 |---|---|---|---|
 | **Nitro route cache** (frontend process, storage keys `cache:nitro:routes:*`) | The rendered HTML **and** the `_payload.json` of every `swr` route. The payload carries the SSR data: `/services` holds `public-services` + `quote-builder-config` (the estimator), and **every** public page holds `footer-services` — the footer lists the Live services | `swr` 300s (`/legal/**` 3600s) — see below | `POST /_cache/purge` (drops every entry) |
 | Laravel `quote_builder_config_v1` (`database` cache store) | The merged quote-builder config: `GET /v1/quote-builder/config`, the quote validators, the MCP catalogue | 1h | `Cache::forget` in the catalogue observers on every save / delete |
-| Laravel `pricing_config_active_v1` | The active `pricing_configs` row | 1h | `PricingConfigObserver` |
+| Laravel `pricing_config_active_v2` | The active `pricing_configs` row — its raw attributes, rebuilt into the model (the cache refuses objects, see below) | 1h | `PricingConfigObserver` |
 | `GET /v1/services` | **Not cached** — a query per call, `Cache-Control: no-cache, private` | — | — |
 | Cloudflare | Nothing for HTML, `_payload.json` or `/api/*` — all `cf-cache-status: DYNAMIC` (no Cache Rule). Static assets only | — | — |
 | nginx (VPS) | Reverse proxy only — a response changes on the very next request, so nothing is cached there (vhost not re-inspected) | — | — |
 | Browser | Pages and payloads send `s-maxage` (shared caches only) plus `Last-Modified` and no `max-age`, so a browser may reuse a `_payload.json` heuristically for ~10% of its age on in-site navigation | seconds–minutes | a reload |
+
+**The Laravel cache holds plain data only** (Laravel 13, 2026-12-09). `backend/config/cache.php` sets `serializable_classes => false`, so a PHP object read back from the cache — an Eloquent model, a `Collection`, a `Carbon` — comes back as `__PHP_Incomplete_Class`. Cache arrays and scalars (`->all()`, `->getAttributes()`, ISO date strings); `tests/Feature/Support/CachedValuesTest.php` covers every cached path, so add a new `Cache::remember` there. Sessions are JSON-serialized for the same reason (`backend/config/session.php`).
+
+**What the Laravel 13 deploy does once:** admins sign in again (existing sessions were PHP-serialized), and every Laravel cache entry starts cold — the framework's default cache prefix changed to `axel-nova-ventures-cache-`, so old rows are simply never read (rate-limit counters reset too). Compiled Blade views from 11.x would break every email (13 renamed the anonymous-component namespace hash); the entrypoint's `php artisan view:cache` clears them on each container start, but a dev container that skips it needs a one-off `php artisan view:clear`.
 
 `/quote` is deliberately **not** cached (it's the inquiry form). No public endpoint prices a package any more (`POST /v1/quote-requests` was retired), so a stale page can't quote a hidden one; the admin builder and the MCP validate against the live merged config ([QUOTE_BUILDER.md](./QUOTE_BUILDER.md)).
 

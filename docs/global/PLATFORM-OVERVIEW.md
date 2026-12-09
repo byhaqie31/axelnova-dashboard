@@ -19,7 +19,7 @@ A complete reference for how `axelnova-dashboard` is set up: the stack, how to r
 8. [The storefront — public pages](#8-the-storefront--public-pages)
 9. [The quote builder funnel](#9-the-quote-builder-funnel)
 10. [The admin panel — options & settings](#10-the-admin-panel--options--settings)
-11. [The backend (Laravel 11)](#11-the-backend-laravel-11)
+11. [The backend (Laravel 13)](#11-the-backend-laravel-13)
 12. [Database schema](#12-database-schema)
 13. [API reference](#13-api-reference)
 14. [The pricing engine](#14-the-pricing-engine)
@@ -37,7 +37,7 @@ A **monorepo with two apps deployed independently**, sharing one MySQL database:
   - the **public quote request** (inquiry) form at `/quote`
   - the **admin SPA** at `/admin` (Sanctum token auth)
   - a token-gated **client portal** stub at `/portal/[token]`
-- **`backend/`** — Laravel 11 API (PHP 8.4). Public endpoints feed the storefront/quote builder; a Sanctum-protected `/v1/admin/*` group powers the admin panel (quotations, orders, services CMS, projects CMS).
+- **`backend/`** — Laravel 13 API (PHP 8.4). Public endpoints feed the storefront/quote builder; a Sanctum-protected `/v1/admin/*` group powers the admin panel (quotations, orders, services CMS, projects CMS).
 - **MySQL 8** — shared from the sibling [`axelnova-infra`](../../../axelnova-infra/) repo. Both apps join its external `axelnova-shared` Docker network and reach the DB via hostname `mysql`.
 
 The core business flow:
@@ -60,7 +60,7 @@ Visitor sends a quote request on /quote (or /contact)
 | Frontend | Nuxt 4, Vue 3, TypeScript, `@nuxt/ui` v4, Tailwind CSS v4 |
 | Motion | GSAP (+ SplitText), Lenis smooth-scroll, VueUse |
 | Fonts | Inter + Outfit (self-hosted via `@nuxt/fonts`) |
-| Backend | Laravel 11, PHP 8.4 |
+| Backend | Laravel 13, PHP 8.4 |
 | Database | MySQL 8 (shared via `axelnova-infra`) |
 | Queue | Laravel **database** queue |
 | Cache/session | Database driver |
@@ -75,7 +75,7 @@ Visitor sends a quote request on /quote (or /contact)
 
 ```
 axelnova-dashboard/
-  backend/                      Laravel 11 API
+  backend/                      Laravel 13 API
     Dockerfile                  Production image (nginx + php-fpm via supervisord)
     Dockerfile.dev              Dev image (php artisan serve)
     app/                        Controllers, Models, Jobs, Mail, Services, Observers, Support
@@ -378,7 +378,7 @@ Month by month, in the AWStats shape (2026-12): month switcher, summary with mon
 
 ---
 
-## 11. The backend (Laravel 11)
+## 11. The backend (Laravel 13)
 
 ### Controllers (`app/Http/Controllers/Api/V1/`)
 

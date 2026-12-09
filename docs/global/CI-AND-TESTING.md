@@ -99,18 +99,12 @@ single files — after editing them on the host, `docker compose up -d --force-r
 
 ## Dependency audits
 
-- **Backend**: `composer audit` fails CI on any new advisory. Laravel 11 framework
-  advisories that are only fixed in **Laravel 12 / 13** are acknowledged in
-  `composer.json` → `config.audit.ignore` — 27 since the 2026-12-07 batch, each with
-  its reason: the feature isn't used here (PostgreSQL, broadcasting, temporary signed
-  URLs, …) or the risk is accepted until the L12 upgrade. Two of the accepted ones
-  are **high** (DoS via a crafted JSON body, and via numeric exponents) and reachable
-  from the throttled public forms, so the L12 upgrade is the next piece of work;
-  remove the entries when it lands. Since Composer 2.10, `composer update
-  laravel/framework` refuses every 11.x release (each carries an L12-only advisory):
-  pass `--no-blocking` for that one targeted update — moving up within 11.x still
-  fixes what 11.x can fix (11.57.2 closed the critical TokenGuard bypass).
-  `composer install` from the lock isn't blocked. Bump a transitive package on its own
+- **Backend**: `composer audit` fails CI on any new advisory. There is **no ignore
+  list** (`composer.json` has no `config.audit.ignore`): the Laravel 13 upgrade
+  (2026-12-09) cleared all 27 Laravel-11-only advisories the list used to carry, and
+  `composer audit` reports none. If an advisory ever has no patched release, add it
+  back under `config.audit.ignore` with its reason and a re-check note — prefer a
+  targeted `composer update <package>` whenever a fix exists. Bump a transitive package on its own
   (`composer update symfony/http-foundation symfony/yaml`, 2026-10-21) and run the
   suite afterwards — a patch release can still change behaviour: http-foundation
   7.4.21 made `IpUtils::isPrivateIp()` treat the RFC 5737 documentation ranges as

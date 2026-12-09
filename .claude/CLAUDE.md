@@ -44,7 +44,7 @@ This repo is documentation-rich. Don't duplicate what's already written:
 
 Monorepo, two apps deployed independently:
 
-- `backend/` — **Laravel 11** API (PHP 8.4). Public quote builder + Sanctum-protected `/admin/leads` portal. Database queue, Mailtrap (dev) / SMTP (prod). Port `8003`. Docs: [docs/backend/](../docs/backend/).
+- `backend/` — **Laravel 13** API (PHP 8.4). Public quote builder + Sanctum-protected `/admin/leads` portal. Database queue, Mailtrap (dev) / SMTP (prod). Port `8003`. Docs: [docs/backend/](../docs/backend/).
 - `frontend/` — **Nuxt 4** SSR (Vue 3 + TypeScript + @nuxt/ui v4 / Tailwind v4). Portfolio + `/quote` builder + `/admin` SPA. Port `3003`. Docs: [docs/frontend/](../docs/frontend/).
 - **MySQL 8** is shared via the sibling [axelnova-infra](../../axelnova-infra/) repo — both apps join its external `axelnova-shared` Docker network and reach MySQL via hostname `mysql`.
 
@@ -92,6 +92,8 @@ These are easy to get wrong; they exist for reasons:
 **Design tokens (frontend).** All theming via CSS variables in [frontend/app/assets/css/main.css](../frontend/app/assets/css/main.css). Never hardcode hex in components. New patterns extend `main.css` AND update [docs/frontend/UI-STANDARDS.md](../docs/frontend/UI-STANDARDS.md) together. Both light and dark mode are first-class — verify in both.
 
 **Public pages are swr-cached — a visible change must purge.** In production Nitro caches every public marketing page **and its `_payload.json`** (`swr` route rules in `nuxt.config.ts`), and an expired entry is still served once more with no age limit — so freshness relies on `App\Support\SiteCache::purge()` → `POST /_cache/purge`, not the 300s window. Any model a public page renders needs its observer to purge when a row that is or was public changes (today: blog posts, service categories / packages that are or were Live, add-ons, scope fields, pricing configs, feedback that is or was on the testimonial wall). Every public page's footer lists the Live services. See [DEPLOY.md § Page caching](../docs/global/DEPLOY.md#page-caching).
+
+**The cache holds plain data only (backend).** Laravel 13 hardening: `config/cache.php` sets `serializable_classes => false`, so an Eloquent model, `Collection` or `Carbon` read back from the cache is a broken `__PHP_Incomplete_Class` in production — while the test suite's array store hides it. Cache arrays / scalars (`->all()`, `->getAttributes()` + `newFromBuilder`, ISO strings) and add every new `Cache::remember` to `tests/Feature/Support/CachedValuesTest.php`. Sessions are JSON (`config/session.php`). See [DEPLOY.md § Page caching](../docs/global/DEPLOY.md#page-caching).
 
 **Queue worker is required for every email.** The admin's quotation Send dispatches `SendClientQuoteEmail`; inquiries, invoices, feedback and team / partner mail are queued too. If `queue:work` isn't running, they silently queue and emails never send. (The public priced quote funnel, `POST /v1/quote-requests`, and its instant-estimate + new-lead emails were **retired 2026-10-12** — `/quote` is the inquiry form and the admin builds every priced quote.)
 

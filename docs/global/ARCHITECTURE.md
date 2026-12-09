@@ -5,7 +5,7 @@
 ```
 axelnova-dashboard/
   frontend/          Nuxt 4 portfolio + quote builder frontend
-  backend/           Laravel 11 API
+  backend/           Laravel 13 API
   docs/
     global/          ARCHITECTURE.md (this file), DEPLOY.md, QUOTE_BUILDER.md, DOCUMENT-GENERATION.md, README.md
     frontend/        UI-STANDARDS.md, *-COMPONENTS.md
@@ -17,7 +17,7 @@ axelnova-dashboard/
 | Layer | Technology |
 |-------|-----------|
 | Frontend | Nuxt 4, Vue 3, TypeScript, @nuxt/ui v4, Tailwind CSS v4 |
-| Backend | Laravel 11, PHP 8.4+ |
+| Backend | Laravel 13, PHP 8.4 (8.3+) |
 | Database | MySQL 8 (shared via [axelnova-infra](../../../axelnova-infra/)) |
 | Queue | Laravel database queue |
 | Email | Resend over SMTP in prod with the Hostinger mailbox as automatic backup (`failover`), Mailtrap in dev; HTML templates from the owner's design kit; every send logged in `email_logs` — see [EMAIL-SYSTEM.md](./EMAIL-SYSTEM.md) |
