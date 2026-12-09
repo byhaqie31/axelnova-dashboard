@@ -35,7 +35,8 @@ class AnalyticsController extends Controller
         // Five aggregates over page_views (the highest-write table) recompute an
         // identical answer for every viewer — cache the whole payload briefly.
         $payload = Cache::remember(
-            "admin:analytics:overview:{$range}",
+            // v2: Collections became plain arrays (config/cache.php refuses objects).
+            "admin:analytics:overview:v2:{$range}",
             120,
             fn () => $this->buildOverview($range),
         );
@@ -71,7 +72,8 @@ class AnalyticsController extends Controller
             ->orderByDesc('c')
             ->limit(8)
             ->get()
-            ->map(fn ($r) => ['path' => $r->path, 'count' => (int) $r->c]);
+            ->map(fn ($r) => ['path' => $r->path, 'count' => (int) $r->c])
+            ->all();
 
         $topReferrers = $base()
             ->whereNotNull('referrer')
@@ -81,7 +83,8 @@ class AnalyticsController extends Controller
             ->orderByDesc('c')
             ->limit(8)
             ->get()
-            ->map(fn ($r) => ['referrer' => $r->referrer, 'count' => (int) $r->c]);
+            ->map(fn ($r) => ['referrer' => $r->referrer, 'count' => (int) $r->c])
+            ->all();
 
         return [
             'range' => $range,
@@ -109,7 +112,7 @@ class AnalyticsController extends Controller
     {
         // Grouped in SQL (this used to load every order/payment/quotation/inquiry
         // into PHP), and cached briefly — the roll-up is identical for every viewer.
-        return response()->json(Cache::remember('admin:analytics:attribution', 300, fn () => $this->buildAttribution()));
+        return response()->json(Cache::remember('admin:analytics:attribution:v2', 300, fn () => $this->buildAttribution()));
     }
 
     /** @return array<string, mixed> */
@@ -192,8 +195,9 @@ class AnalyticsController extends Controller
                 'contracted' => round((float) $bySourceRows->sum('contracted'), 2),
                 'collected' => round((float) $bySourceRows->sum('collected'), 2),
             ],
-            'bySource' => $bySource->sortByDesc('collected')->values(),
-            'byReferrer' => $byReferrer,
+            // Plain arrays, not Collections — the payload is cached (config/cache.php).
+            'bySource' => $bySource->sortByDesc('collected')->values()->all(),
+            'byReferrer' => $byReferrer->all(),
         ];
     }
 
