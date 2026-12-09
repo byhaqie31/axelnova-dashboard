@@ -1,9 +1,9 @@
 <script setup lang="ts">
-// The dashboard's left column: the business at a glance, as a list. The
-// contracted total heads it, a thin split bar shows where that money is, then
-// fold-away groups — Money, Sales, Website — each row a link to the list
-// behind it. Deliberately a list, not hero numbers: the money stays readable
-// without taking over the page.
+// The dashboard's left column: the business at a glance, as a list. A thin
+// split bar shows where the contracted money is (the total itself heads the
+// page, in the money strip), then fold-away groups — Money, Sales, Website —
+// each row a link to the list behind it. Deliberately a list, not hero
+// numbers: the money stays readable without taking over the page.
 import { formatMyr } from '~/utils/money'
 import { moneySplit, segmentShare, type DashboardCounts, type OrdersStats } from '~/utils/dashboard'
 
@@ -13,13 +13,26 @@ const props = defineProps<{
 }>()
 
 type GroupKey = 'money' | 'sales' | 'site'
-// Which groups are folded — kept for the visit; all open by default.
+// Which groups are folded — kept for the visit. All open on a wide screen; on
+// a phone only Money starts open, so the card stays short. The server can't
+// know the screen, so until mount the phone default comes from CSS
+// (.fold-on-phone) and onMounted turns it into real state — no flash either way.
+const PHONE_FOLDED: GroupKey[] = ['sales', 'site']
 const folded = ref<Set<GroupKey>>(new Set())
+const mounted = ref(false)
+onMounted(() => {
+  if (window.matchMedia('(max-width: 767.98px)').matches) folded.value = new Set(PHONE_FOLDED)
+  mounted.value = true
+})
 function toggle(key: GroupKey) {
   const next = new Set(folded.value)
   if (next.has(key)) next.delete(key)
   else next.add(key)
   folded.value = next
+}
+/** Folded by the phone default, before mount has settled real state. */
+function phoneDefault(key: GroupKey) {
+  return !mounted.value && PHONE_FOLDED.includes(key)
 }
 
 const split = computed(() => (props.counts && props.stats ? moneySplit(props.stats, props.counts) : null))
@@ -47,30 +60,27 @@ const salesRows = computed<Row[]>(() => {
   <section class="dash-card p-5 md:p-6" aria-labelledby="overview-title">
     <h2 id="overview-title" class="text-[17px] font-semibold tracking-tight mb-4" style="color: var(--color-text);">Overview</h2>
 
-    <!-- Contracted total + where it is -->
+    <!-- Where the contracted money is (the total heads the page, in the money strip) -->
     <div class="pb-4 mb-1 border-b" :style="{ borderColor: 'var(--color-border)' }">
-      <div class="flex items-baseline justify-between gap-3">
-        <span class="text-[13px] font-semibold" style="color: var(--color-text);">Contracted</span>
-        <span class="text-[17px] font-bold tabular-nums tracking-tight" style="color: var(--color-text);">
-          {{ split ? formatMyr(split.total) : '—' }}
-        </span>
-      </div>
+      <p class="text-[13px] font-semibold" style="color: var(--color-text);">Where the money is</p>
       <div
+        v-if="split"
         class="split-bar mt-3"
         role="img"
-        :aria-label="split ? split.segments.map(s => `${s.label} ${formatMyr(s.amount)}`).join(', ') : 'Loading'">
+        :aria-label="split.segments.map(s => `${s.label} ${formatMyr(s.amount)}`).join(', ')">
         <span
           v-for="seg in barSegments" :key="seg.key"
           class="split-seg"
           :class="{ 'is-dim': hovered && hovered !== seg.key }"
-          :style="{ width: `${segmentShare(seg.amount, split!.segments)}%`, background: seg.color! }" />
+          :style="{ width: `${segmentShare(seg.amount, split.segments)}%`, background: seg.color! }" />
       </div>
+      <span v-else class="skeleton h-2 mt-3 rounded-full" />
     </div>
 
     <!-- Money -->
     <div class="dash-group">
       <button type="button" class="dash-group-head" :aria-expanded="!folded.has('money')" @click="toggle('money')">
-        <UIcon name="i-lucide-chevron-down" class="size-4 transition-transform" :style="{ transform: folded.has('money') ? 'rotate(-90deg)' : 'none' }" />
+        <UIcon name="i-lucide-chevron-down" class="dash-chevron size-4" :class="{ 'is-folded': folded.has('money') }" />
         Money
       </button>
       <ul v-show="!folded.has('money')" class="space-y-0.5">
@@ -100,41 +110,55 @@ const salesRows = computed<Row[]>(() => {
             </NuxtLink>
           </li>
         </template>
-        <li v-else class="dash-row opacity-50">Loading…</li>
+        <template v-else>
+          <li v-for="n in 4" :key="n" class="dash-row" aria-hidden="true">
+            <span class="skeleton h-3.5 w-28" />
+            <span class="skeleton h-3.5 w-16" />
+          </li>
+        </template>
       </ul>
     </div>
 
     <!-- Sales -->
-    <div class="dash-group">
+    <div class="dash-group" :class="{ 'fold-on-phone': phoneDefault('sales') }">
       <button type="button" class="dash-group-head" :aria-expanded="!folded.has('sales')" @click="toggle('sales')">
-        <UIcon name="i-lucide-chevron-down" class="size-4 transition-transform" :style="{ transform: folded.has('sales') ? 'rotate(-90deg)' : 'none' }" />
+        <UIcon name="i-lucide-chevron-down" class="dash-chevron size-4" :class="{ 'is-folded': folded.has('sales') }" />
         Sales
+        <span v-if="counts?.inquiries_new && folded.has('sales')" class="dash-count ml-auto">{{ counts.inquiries_new }} new</span>
       </button>
       <ul v-show="!folded.has('sales')" class="space-y-0.5">
-        <li v-for="row in salesRows" :key="row.label">
-          <NuxtLink :to="row.to" class="dash-row">
-            <span class="min-w-0">
-              <span class="block truncate">{{ row.label }}</span>
-              <span v-if="row.hint" class="block text-[11px] truncate" style="color: var(--color-text-tertiary);">{{ row.hint }}</span>
-            </span>
-            <span class="tabular-nums shrink-0 font-semibold">{{ row.value }}</span>
-          </NuxtLink>
-        </li>
-        <li v-if="!counts" class="dash-row opacity-50">Loading…</li>
+        <template v-if="counts">
+          <li v-for="row in salesRows" :key="row.label">
+            <NuxtLink :to="row.to" class="dash-row">
+              <span class="min-w-0">
+                <span class="block truncate">{{ row.label }}</span>
+                <span v-if="row.hint" class="block text-[11px] truncate" style="color: var(--color-text-tertiary);">{{ row.hint }}</span>
+              </span>
+              <span class="tabular-nums shrink-0 font-semibold">{{ row.value }}</span>
+            </NuxtLink>
+          </li>
+        </template>
+        <template v-else>
+          <li v-for="n in 4" :key="n" class="dash-row" aria-hidden="true">
+            <span class="skeleton h-3.5 w-24" />
+            <span class="skeleton h-3.5 w-8" />
+          </li>
+        </template>
       </ul>
     </div>
 
     <!-- Website -->
-    <div class="dash-group">
+    <div class="dash-group" :class="{ 'fold-on-phone': phoneDefault('site') }">
       <button type="button" class="dash-group-head" :aria-expanded="!folded.has('site')" @click="toggle('site')">
-        <UIcon name="i-lucide-chevron-down" class="size-4 transition-transform" :style="{ transform: folded.has('site') ? 'rotate(-90deg)' : 'none' }" />
+        <UIcon name="i-lucide-chevron-down" class="dash-chevron size-4" :class="{ 'is-folded': folded.has('site') }" />
         Website
       </button>
       <ul v-show="!folded.has('site')">
         <li>
           <NuxtLink to="/admin/analytics" class="dash-row">
             <span class="truncate">Page views, last 7 days</span>
-            <span class="tabular-nums shrink-0 font-semibold">{{ counts ? counts.views_7d.toLocaleString() : '—' }}</span>
+            <span v-if="counts" class="tabular-nums shrink-0 font-semibold">{{ counts.views_7d.toLocaleString() }}</span>
+            <span v-else class="skeleton h-3.5 w-10" />
           </NuxtLink>
         </li>
       </ul>
@@ -206,10 +230,19 @@ const salesRows = computed<Row[]>(() => {
   background: var(--color-bg-secondary);
   color: var(--color-text-secondary);
 }
+.dash-chevron {
+  flex: none;
+  transition: transform 0.2s ease;
+}
+.dash-chevron.is-folded { transform: rotate(-90deg); }
 @media (max-width: 767.98px) {
   .dash-row { min-height: 44px; }
+  .dash-group-head { min-height: 44px; }
+  /* The phone default before mount (see the script): folded by CSS. */
+  .fold-on-phone ul { display: none; }
+  .fold-on-phone .dash-chevron { transform: rotate(-90deg); }
 }
 @media (prefers-reduced-motion: reduce) {
-  .split-seg { transition: none; }
+  .split-seg, .dash-chevron { transition: none; }
 }
 </style>

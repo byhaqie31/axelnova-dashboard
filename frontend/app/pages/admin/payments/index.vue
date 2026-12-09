@@ -48,6 +48,11 @@ function clearSecondary() {
   filters.method = ''
   filters.gateway = ''
 }
+// Phone filter sheet: status sits in the sheet too, so its reset clears it.
+function clearFilters() {
+  clearSecondary()
+  filters.status = ''
+}
 
 const statusOptions = [
   { value: '', label: 'All' },
@@ -144,13 +149,19 @@ function methodLabel(v: string) {
     </div>
 
     <div class="flex flex-wrap items-center gap-3 mb-6">
-      <AdminExpandingSearch v-model="filters.search" placeholder="Search by payment #, ref, order or client…" class="max-md:flex-1 max-md:min-w-40" />
-      <AdminFilterMenu :active-count="activeFilterCount" @clear="clearSecondary">
+      <AdminExpandingSearch v-model="filters.search" placeholder="Search by payment #, ref, order or client…" />
+      <AdminFilterMenu :active-count="activeFilterCount" class="max-md:hidden" @clear="clearSecondary">
         <AdminFilterPills v-model="filters.type" label="Type" :options="typeOptions" />
         <AdminFilterPills v-model="filters.method" label="Method" :options="methodOptions" />
         <AdminFilterPills v-model="filters.gateway" label="Gateway" :options="gatewayOptions" />
       </AdminFilterMenu>
-      <AdminStatusFilter v-model="filters.status" :options="statusOptions" :total="meta?.total ?? null" class="ml-auto" />
+      <AdminStatusFilter v-model="filters.status" :options="statusOptions" :total="meta?.total ?? null" class="ml-auto max-md:hidden" />
+      <AdminFilterSheet :active-count="activeFilterCount + (filters.status ? 1 : 0)" :total="meta?.total ?? null" @clear="clearFilters">
+        <AdminFilterPills v-model="filters.status" label="Status" :options="statusOptions" />
+        <AdminFilterPills v-model="filters.type" label="Type" :options="typeOptions" />
+        <AdminFilterPills v-model="filters.method" label="Method" :options="methodOptions" />
+        <AdminFilterPills v-model="filters.gateway" label="Gateway" :options="gatewayOptions" />
+      </AdminFilterSheet>
     </div>
 
     <div

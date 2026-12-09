@@ -3,7 +3,6 @@ import { formatMyr } from '~/utils/money'
 definePageMeta({ layout: 'admin', middleware: 'admin-auth' })
 
 const { apiFetch } = useAdminAuth()
-const toast = useAdminToast()
 
 interface Expense {
   id: number
@@ -25,13 +24,6 @@ const error = ref('')
 const filters = reactive({ category: '', page: 1 })
 
 const showForm = ref(false)
-const saving = ref(false)
-const form = reactive({
-  category: '',
-  amount: '',
-  spent_at: new Date().toISOString().slice(0, 10),
-  note: '',
-})
 
 async function fetchExpenses() {
   loading.value = true
@@ -63,38 +55,11 @@ watch(() => filters.category, () => {
 })
 watch(() => filters.page, () => fetchExpenses())
 
-async function record() {
-  if (!form.category.trim()) {
-    toast.error('Enter a category', 'e.g. Ads, tools, hosting, travel.')
-    return
-  }
-  if (!(Number(form.amount) > 0)) {
-    toast.error('Enter an amount', 'The spend amount must be greater than zero.')
-    return
-  }
-  saving.value = true
-  try {
-    const body: Record<string, unknown> = {
-      category: form.category.trim(),
-      amount_myr: Math.round(Number(form.amount)),
-      spent_at: form.spent_at,
-    }
-    if (form.note) body.note = form.note
-    await apiFetch('/api/v1/admin/expenses', { method: 'POST', body })
-    toast.success('Spend recorded', 'The roll-up is updated.')
-    form.category = ''
-    form.amount = ''
-    form.note = ''
-    showForm.value = false
-    filters.page = 1
-    fetchExpenses()
-  }
-  catch {
-    toast.error('Couldn’t record the spend', 'Please try again.')
-  }
-  finally {
-    saving.value = false
-  }
+// The form (AdminExpenseForm) saved a spend — close it and reload page 1.
+function onRecorded() {
+  showForm.value = false
+  if (filters.page !== 1) filters.page = 1
+  else fetchExpenses()
 }
 
 function fmtDate(iso: string | null) {
@@ -119,35 +84,9 @@ function fmtDate(iso: string | null) {
 
     <!-- Record form -->
     <div
-v-if="showForm" class="rounded-2xl border p-4 md:p-6 space-y-5 mb-6 md:mb-8"
+v-if="showForm" class="rounded-2xl border p-4 md:p-6 mb-6 md:mb-8"
       :style="{ background: 'var(--color-bg-elevated)', borderColor: 'var(--color-border)' }">
-      <div class="grid sm:grid-cols-2 gap-3">
-        <label class="block">
-          <span class="text-[11px] font-medium uppercase tracking-wider" style="color: var(--color-text-tertiary);">Category</span>
-          <input v-model="form.category" type="text" placeholder="e.g. Meta ads" class="contact-input mt-1 w-full">
-        </label>
-        <label class="block">
-          <span class="text-[11px] font-medium uppercase tracking-wider" style="color: var(--color-text-tertiary);">Amount (RM)</span>
-          <input v-model="form.amount" type="number" min="0" step="1" placeholder="0" class="contact-input mt-1 w-full">
-        </label>
-      </div>
-
-      <div class="grid sm:grid-cols-2 gap-3">
-        <label class="block">
-          <span class="text-[11px] font-medium uppercase tracking-wider" style="color: var(--color-text-tertiary);">Spent on</span>
-          <input v-model="form.spent_at" type="date" class="contact-input mt-1 w-full">
-        </label>
-        <label class="block">
-          <span class="text-[11px] font-medium uppercase tracking-wider" style="color: var(--color-text-tertiary);">Note (optional)</span>
-          <input v-model="form.note" type="text" placeholder="Internal note" class="contact-input mt-1 w-full">
-        </label>
-      </div>
-
-      <button
-type="button" class="btn-pill btn-pill-primary w-full justify-center text-[13px]"
-        :class="{ 'opacity-50': saving }" :disabled="saving" @click="record">
-        {{ saving ? 'Recording…' : 'Record spend' }}
-      </button>
+      <AdminExpenseForm @recorded="onRecorded" />
     </div>
 
     <!-- Filter + roll-up -->

@@ -82,6 +82,37 @@ export function moneySplit(stats: OrdersStats, counts: DashboardCounts): { total
   }
 }
 
+export interface MoneyHeadline {
+  contracted: number
+  collected: number
+  /** Contracted but not yet collected (billed or not). */
+  outstanding: number
+  overdueCount: number
+  overdueMyr: number
+}
+
+/** The dashboard's money strip: the three figures, plus what is overdue. */
+export function moneyHeadline(stats: OrdersStats, counts: DashboardCounts): MoneyHeadline {
+  const n = (v: unknown) => Math.max(0, Number(v) || 0)
+  return {
+    contracted: n(stats.revenue),
+    collected: n(stats.collected),
+    outstanding: n(stats.pending),
+    overdueCount: n(counts.invoices_overdue),
+    overdueMyr: n(counts.invoices_overdue_myr),
+  }
+}
+
+/**
+ * Which of `count` equal-width bars sits under a point `x` px from the strip's
+ * left edge (`width` px wide) — clamped to the ends, so a finger dragged past
+ * either edge keeps reading the first or last day. -1 when there is no bar.
+ */
+export function barIndexAt(x: number, width: number, count: number): number {
+  if (count < 1 || !(width > 0)) return -1
+  return Math.min(count - 1, Math.max(0, Math.floor((x / width) * count)))
+}
+
 /** A segment's share of the bar, in percent (0 when there is nothing to split). */
 export function segmentShare(amount: number, segments: MoneySegment[]): number {
   const sum = segments.reduce((s, seg) => s + seg.amount, 0)

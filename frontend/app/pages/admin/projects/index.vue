@@ -108,9 +108,12 @@ const liveCount = computed(() => projects.value.filter(p => p.status === 'live')
       </NuxtLink>
     </div>
 
-    <div class="flex flex-wrap items-center gap-3 mb-5 md:mb-6">
+    <div class="flex flex-wrap items-center gap-3 mb-6">
       <AdminExpandingSearch v-model="filters.search" placeholder="Search by name or slug…" />
-      <AdminStatusFilter v-model="filters.status" :options="statusOptions" :total="projects.length" class="ml-auto" />
+      <AdminStatusFilter v-model="filters.status" :options="statusOptions" :total="projects.length" class="ml-auto max-md:hidden" />
+      <AdminFilterSheet :active-count="filters.status ? 1 : 0" :total="projects.length" @clear="filters.status = ''">
+        <AdminFilterPills v-model="filters.status" label="Status" :options="statusOptions" />
+      </AdminFilterSheet>
     </div>
 
     <p v-if="error" class="mb-6 text-[13px]" style="color: var(--color-danger);">{{ error }}</p>

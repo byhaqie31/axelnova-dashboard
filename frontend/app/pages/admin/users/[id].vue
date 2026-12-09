@@ -7,7 +7,7 @@
 // the completeness state. Cross-links to payroll.
 import StatusPill from '~/components/shared/primitives/StatusPill.vue'
 import { availabilityMeta } from '~/data/availabilityStatuses'
-import { workspaceRoleOptions, roleMeta } from '~/data/workspaceRoles'
+import { workspaceRoleOptions, roleMeta, isCollaboratorRole, type RoleOption } from '~/data/workspaceRoles'
 
 definePageMeta({ layout: 'admin', middleware: 'admin-auth' })
 
@@ -23,10 +23,11 @@ interface Profile {
   id: number
   name: string
   email: string
-  role: 'founder' | 'marketer' | 'engineer'
+  role: 'founder' | RoleOption['value']
   tier: 'cockpit' | 'workspace'
   availability: 'available' | 'busy'
   monthly_allowance_myr: number | null
+  agreed_terms: string | null
   deactivated_at: string | null
   // Invited but hasn't chosen a password yet (Phase 2 set-up links).
   setup_pending: boolean
@@ -54,9 +55,13 @@ const meId = computed(() => adminMe.value?.id ?? null)
 
 const form = reactive({
   name: '',
-  role: 'marketer' as 'marketer' | 'engineer',
+  role: 'marketer' as RoleOption['value'],
   allowance: '' as string | number,
+  // Collaborators only — what they're paid (they never get an allowance).
+  agreedTerms: '',
 })
+// The form shows Agreed terms instead of the allowance while the role is Collaborator.
+const editingCollaborator = computed(() => profile.value?.role !== 'founder' && isCollaboratorRole(form.role))
 const saving = ref(false)
 
 useHead(() => ({ title: profile.value ? `${profile.value.name} — Users` : 'User — Users' }))
@@ -70,6 +75,7 @@ async function fetchProfile() {
     form.name = p.name
     form.role = p.role === 'founder' ? 'marketer' : p.role
     form.allowance = p.monthly_allowance_myr == null ? '' : String(p.monthly_allowance_myr)
+    form.agreedTerms = p.agreed_terms ?? ''
   }
   catch (e: unknown) {
     const status = (e as { status?: number } | null)?.status
@@ -94,7 +100,9 @@ const dirty = computed(() => {
   const roleNow = p.role === 'founder' ? 'marketer' : p.role
   return form.name !== p.name
     || (p.role !== 'founder' && form.role !== roleNow)
-    || String(form.allowance) !== allowanceNow
+    || (editingCollaborator.value
+      ? form.agreedTerms.trim() !== (p.agreed_terms ?? '')
+      : String(form.allowance) !== allowanceNow)
 })
 
 async function save() {
@@ -104,16 +112,24 @@ async function save() {
     toast.error('Name required', 'Give the teammate a name.')
     return
   }
-  const allowance = form.allowance === '' ? null : Math.round(Number(form.allowance))
+  // A collaborator never carries an allowance (the API clears it too); everyone
+  // else never carries agreed terms.
+  const collaborator = editingCollaborator.value
+  const allowance = collaborator || form.allowance === '' ? null : Math.round(Number(form.allowance))
   saving.value = true
   try {
-    const body: Record<string, unknown> = { name: form.name.trim(), monthly_allowance_myr: allowance }
+    const body: Record<string, unknown> = {
+      name: form.name.trim(),
+      monthly_allowance_myr: allowance,
+      agreed_terms: collaborator ? (form.agreedTerms.trim() || null) : null,
+    }
     if (p.role !== 'founder') body.role = form.role
     // PATCH returns the lean roster present() — merge it over the fuller profile.
     const updated = await apiFetch<Partial<Profile>>(`/api/v1/admin/users/${p.id}`, { method: 'PATCH', body })
     profile.value = { ...p, ...updated }
     form.name = profile.value.name
     form.allowance = profile.value.monthly_allowance_myr == null ? '' : String(profile.value.monthly_allowance_myr)
+    form.agreedTerms = profile.value.agreed_terms ?? ''
     toast.success('Profile updated')
   }
   catch (e) {
@@ -259,7 +275,13 @@ const addressBlock = computed(() => {
               </div>
             </div>
 
-            <label class="block">
+            <!-- Collaborators are paid on agreed terms — never a monthly allowance. -->
+            <label v-if="editingCollaborator" class="block">
+              <span class="text-[11px] font-medium uppercase tracking-wider" style="color: var(--color-text-tertiary);">Agreed terms (optional)</span>
+              <textarea v-model="form.agreedTerms" rows="3" maxlength="2000" placeholder="e.g. RM 3,000 per landing page, 50% upfront" class="contact-input mt-1 w-full resize-y" />
+              <p class="mt-1.5 text-[11px]" style="color: var(--color-text-tertiary);">Shown whenever you record a payment to them. Collaborators get one-off payouts, never the monthly run{{ profile.monthly_allowance_myr != null ? ' — saving as Collaborator clears their allowance' : '' }}.</p>
+            </label>
+            <label v-else class="block">
               <span class="text-[11px] font-medium uppercase tracking-wider" style="color: var(--color-text-tertiary);">Monthly allowance (RM, optional)</span>
               <input v-model="form.allowance" type="number" min="0" step="1" placeholder="None on file" class="contact-input mt-1 w-full">
               <p class="mt-1.5 text-[11px]" style="color: var(--color-text-tertiary);">Snapshotted onto each payslip at generation — later changes never rewrite past payslips.</p>

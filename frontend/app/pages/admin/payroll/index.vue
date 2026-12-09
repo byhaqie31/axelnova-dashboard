@@ -25,6 +25,10 @@ interface RosterRow {
   pending_extras_myr: number
   projected_gross_myr: number
   period_taken: boolean | null
+  // Collaborators: paid on agreed terms (one-offs only), listed apart from the team.
+  collaborator: boolean
+  agreed_terms: string | null
+  paid_this_year_myr: number
 }
 interface RosterSummary {
   projected_total_myr: number
@@ -48,6 +52,10 @@ const yearItems = [now.getFullYear() + 1, now.getFullYear(), now.getFullYear() -
 const period = computed(() => `${selYear.value}-${String(selMonth.value).padStart(2, '0')}`)
 
 const roster = ref<RosterRow[]>([])
+// The team runs on the monthly cycle; collaborators sit in their own section —
+// no allowance, no Generate, outside the tiles (the API keeps them out too).
+const teamRows = computed(() => roster.value.filter(r => !r.collaborator))
+const collaboratorRows = computed(() => roster.value.filter(r => r.collaborator))
 const summary = ref<RosterSummary | null>(null)
 const loading = ref(true)
 const error = ref('')
@@ -135,90 +143,18 @@ onKeyStroke('Escape', () => {
 })
 
 // ── Record a one-time payment (bonus / ad-hoc payout, outside the monthly run) ─
-// `collaboration` (Project collaboration — a one-off project with an engineer
-// who has a team login) is also what a task's Mark paid records under, so it
-// leads the list and is the default here.
-const oneTimeTypes = [
-  { value: 'collaboration', label: 'Project collaboration' },
-  { value: 'signing', label: 'Signing' },
-  { value: 'festive', label: 'Festive' },
-  { value: 'performance', label: 'Performance' },
-  { value: 'spot', label: 'Spot' },
-  { value: 'other', label: 'Other' },
-]
+// The form is AdminTeamPaymentForm (shared with the Record payment page); this
+// page owns only the dialog around it and the roster refresh after.
 const oneTimeOpen = ref(false)
-const otUserId = ref(0)
-const otType = ref('collaboration')
-const otAmount = ref('')
-const otIncludeTasks = ref(false)
-const otNote = ref('')
-const otMarkPaid = ref(true)
-const otPaidAt = ref('')
-const otMethod = ref('bank_transfer')
-const savingOneTime = ref(false)
-
-const otUserItems = computed(() => roster.value.map(r => ({
-  label: r.deactivated ? `${r.name} (deactivated)` : r.name,
-  value: r.user_id,
-})))
-const otSelectedRow = computed(() => roster.value.find(r => r.user_id === otUserId.value) ?? null)
-const otAmountNum = computed(() => {
-  const n = Math.round(Number(otAmount.value))
-  return Number.isFinite(n) && n > 0 ? n : 0
-})
-const otPendingMyr = computed(() => otSelectedRow.value?.pending_extras_myr ?? 0)
-const otPendingCount = computed(() => otSelectedRow.value?.pending_extras_count ?? 0)
-const otCanSubmit = computed(() =>
-  otUserId.value > 0 && (otAmountNum.value > 0 || (otIncludeTasks.value && otPendingMyr.value > 0)))
-const otProjected = computed(() => otAmountNum.value + (otIncludeTasks.value ? otPendingMyr.value : 0))
-
-function todayIso() {
-  const d = new Date()
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
-}
-function openOneTime() {
-  otUserId.value = roster.value.find(r => !r.deactivated)?.user_id ?? roster.value[0]?.user_id ?? 0
-  otType.value = 'collaboration'
-  otAmount.value = ''
-  otIncludeTasks.value = false
-  otNote.value = ''
-  otMarkPaid.value = true
-  otPaidAt.value = todayIso()
-  otMethod.value = 'bank_transfer'
+// Who the dialog opens on — a collaborator's own Record payment preselects them.
+const oneTimeUserId = ref<number | undefined>(undefined)
+function openOneTime(userId?: number) {
+  oneTimeUserId.value = userId
   oneTimeOpen.value = true
 }
-// Reset the task-include toggle when switching to someone with no pending extras.
-watch(otUserId, () => {
-  if (otPendingCount.value === 0) otIncludeTasks.value = false
-})
-async function confirmOneTime() {
-  if (!otCanSubmit.value || savingOneTime.value) return
-  const row = otSelectedRow.value
-  savingOneTime.value = true
-  try {
-    const body: Record<string, unknown> = {
-      user_id: otUserId.value,
-      one_time_type: otType.value,
-      discretionary_myr: otAmountNum.value,
-      include_pending_tasks: otIncludeTasks.value,
-      mark_paid: otMarkPaid.value,
-    }
-    if (otMarkPaid.value) {
-      body.paid_at = otPaidAt.value
-      body.method = otMethod.value
-    }
-    if (otNote.value.trim()) body.note = otNote.value.trim()
-    await apiFetch('/api/v1/admin/payroll/one-time', { method: 'POST', body })
-    toast.success('One-time payment recorded', `${fmtMyr(otProjected.value)} for ${row?.name ?? 'teammate'}.`)
-    oneTimeOpen.value = false
-    await fetchRoster()
-  }
-  catch (e) {
-    toast.error('Couldn’t record the payment', errMessage(e) ?? 'Please try again.')
-  }
-  finally {
-    savingOneTime.value = false
-  }
+async function onOneTimeRecorded() {
+  oneTimeOpen.value = false
+  await fetchRoster()
 }
 
 // Null renders "—", not RM 0.00.
@@ -289,13 +225,14 @@ function roleLabel(role: string) {
       <div v-else>
         <div class="flex items-center justify-between gap-3 mb-3 max-md:flex-wrap">
           <h2 class="text-[13px] font-semibold uppercase tracking-widest" style="color: var(--color-text-tertiary);">Team</h2>
-          <button type="button" class="btn-pill btn-pill-ghost text-[13px] max-md:w-full" @click="openOneTime">
+          <button type="button" class="btn-pill btn-pill-ghost text-[13px] max-md:w-full" @click="openOneTime()">
             <UIcon name="i-lucide-gift" class="size-4" /> Record one-time payment
           </button>
         </div>
         <div class="space-y-2.5">
+        <p v-if="!teamRows.length" class="text-[13px] py-4" style="color: var(--color-text-secondary);">No teammates on the monthly run yet.</p>
         <div
-          v-for="row in roster" :key="row.user_id"
+          v-for="row in teamRows" :key="row.user_id"
           class="flex items-center gap-4 flex-wrap p-4 rounded-2xl border max-md:grid max-md:grid-cols-3 max-md:gap-x-3 max-md:gap-y-3"
           :style="{ background: 'var(--color-bg-elevated)', borderColor: 'var(--color-border)' }">
           <!-- Person (links to detail) -->
@@ -340,6 +277,57 @@ function roleLabel(role: string) {
           </div>
         </div>
         </div>
+
+        <!-- Collaborators — paid on agreed terms, one-off payouts only. -->
+        <template v-if="collaboratorRows.length">
+          <div class="mt-8 mb-3">
+            <h2 class="text-[13px] font-semibold uppercase tracking-widest" style="color: var(--color-text-tertiary);">Collaborators</h2>
+            <p class="text-[12px] mt-0.5" style="color: var(--color-text-secondary);">Paid on agreed terms — one-off payouts, never the monthly run. Not counted in the team figures above.</p>
+          </div>
+          <div class="space-y-2.5">
+            <div
+              v-for="row in collaboratorRows" :key="row.user_id"
+              class="flex items-center gap-4 flex-wrap p-4 rounded-2xl border max-md:grid max-md:grid-cols-2 max-md:gap-x-3 max-md:gap-y-3"
+              :style="{ background: 'var(--color-bg-elevated)', borderColor: 'var(--color-border)' }">
+              <!-- Person + agreed terms -->
+              <div class="min-w-48 flex-1 max-md:col-span-2 max-md:min-w-0">
+                <div class="flex items-center gap-2 max-md:flex-wrap">
+                  <NuxtLink :to="`/admin/payroll/${row.user_id}`" class="text-[14px] font-semibold tracking-tight hover:underline" style="color: var(--color-text);">{{ row.name }}</NuxtLink>
+                  <span v-if="row.deactivated" class="text-[10px] font-semibold uppercase tracking-wide px-1.5 py-0.5 rounded" :style="{ color: 'var(--color-text-tertiary)', background: 'var(--color-bg-secondary)' }">deactivated</span>
+                </div>
+                <p v-if="row.agreed_terms" class="text-[12px] line-clamp-2 break-words" style="color: var(--color-text-secondary);" :title="row.agreed_terms">{{ row.agreed_terms }}</p>
+                <p v-else class="text-[12px]" style="color: var(--color-text-tertiary);">
+                  No agreed terms on file · <NuxtLink :to="`/admin/users/${row.user_id}`" class="underline" :style="{ color: 'var(--color-accent)' }">add</NuxtLink>
+                </p>
+              </div>
+
+              <!-- Pending task pay -->
+              <div class="w-32 max-md:w-auto max-md:min-w-0">
+                <p class="text-[10px] uppercase tracking-wider mb-0.5" style="color: var(--color-text-tertiary);">Pending task pay</p>
+                <p class="text-[13px] font-semibold tabular-nums" style="color: var(--color-text);">
+                  {{ fmtMyr(row.pending_extras_myr) }}<span v-if="row.pending_extras_count" class="text-[11px] font-normal" style="color: var(--color-text-tertiary);"> · {{ row.pending_extras_count }}</span>
+                </p>
+              </div>
+
+              <!-- Paid this year -->
+              <div class="w-32 max-md:w-auto max-md:min-w-0">
+                <p class="text-[10px] uppercase tracking-wider mb-0.5" style="color: var(--color-text-tertiary);">Paid in {{ summary?.year ?? selYear }}</p>
+                <p class="text-[13px] font-bold tabular-nums" style="color: var(--color-accent);">{{ fmtMyr(row.paid_this_year_myr) }}</p>
+              </div>
+
+              <!-- Actions -->
+              <div class="flex items-center gap-1.5 ml-auto max-md:col-span-2 max-md:ml-0 max-md:pt-3 max-md:border-t max-md:border-(--color-border)">
+                <!-- Open even when deactivated — a final payout is exactly this. -->
+                <button type="button" class="btn-table-action is-accent max-md:flex-1" @click="openOneTime(row.user_id)">
+                  <UIcon name="i-lucide-wallet" class="size-3.5" />Record payment
+                </button>
+                <NuxtLink :to="`/admin/payroll/${row.user_id}`" class="cal-mini-nav" aria-label="Payment history">
+                  <UIcon name="i-lucide-chevron-right" class="size-4" />
+                </NuxtLink>
+              </div>
+            </div>
+          </div>
+        </template>
       </div>
     </template>
 
@@ -395,72 +383,9 @@ function roleLabel(role: string) {
         <div v-if="oneTimeOpen" class="confirm-overlay" @click.self="oneTimeOpen = false">
           <div class="confirm-card" :style="{ background: 'var(--color-bg)', borderColor: 'var(--color-border)', boxShadow: 'var(--shadow-lg)' }">
             <h2 class="text-[17px] font-bold tracking-tight mb-1" style="color: var(--color-text);">Record one-time payment</h2>
-            <p class="text-[13px] mb-4" style="color: var(--color-text-secondary);">A bonus or ad-hoc payout — not monthly salary. Recorded on its own, outside the monthly run.</p>
+            <p class="text-[13px] mb-4" style="color: var(--color-text-secondary);">A bonus, ad-hoc payout or a collaborator's payment on agreed terms — not monthly salary. Recorded on its own, outside the monthly run.</p>
 
-            <!-- Person -->
-            <label class="block mb-4">
-              <span class="text-[11px] font-medium uppercase tracking-wider" style="color: var(--color-text-tertiary);">Teammate</span>
-              <AdminSelect v-model="otUserId" :items="otUserItems" class="mt-1 w-full" />
-            </label>
-
-            <!-- Type -->
-            <div class="mb-4">
-              <span class="text-[11px] font-medium uppercase tracking-wider" style="color: var(--color-text-tertiary);">Type</span>
-              <div class="flex flex-wrap gap-1.5 mt-1.5">
-                <button v-for="t in oneTimeTypes" :key="t.value" type="button" class="standard-pill max-md:min-h-9" :style="otType === t.value ? { borderColor: 'var(--color-accent)', background: 'var(--color-accent-soft)', color: 'var(--color-accent)' } : {}" @click="otType = t.value">{{ t.label }}</button>
-              </div>
-            </div>
-
-            <!-- Amount -->
-            <label class="block mb-4">
-              <span class="text-[11px] font-medium uppercase tracking-wider" style="color: var(--color-text-tertiary);">Amount (RM)</span>
-              <input v-model="otAmount" type="number" min="0" step="1" placeholder="0" class="contact-input mt-1 w-full">
-            </label>
-
-            <!-- Optionally sweep pending task extras -->
-            <label v-if="otPendingCount > 0" class="flex items-start gap-2.5 mb-4 cursor-pointer select-none">
-              <input v-model="otIncludeTasks" type="checkbox" class="mt-0.5 size-4 shrink-0" style="accent-color: var(--color-accent);">
-              <span class="text-[13px]" style="color: var(--color-text);">
-                Also settle their {{ otPendingCount }} pending task {{ otPendingCount === 1 ? 'extra' : 'extras' }}
-                <span class="font-semibold tabular-nums">({{ fmtMyr(otPendingMyr) }})</span> now
-              </span>
-            </label>
-
-            <!-- Note -->
-            <label class="block mb-4">
-              <span class="text-[11px] font-medium uppercase tracking-wider" style="color: var(--color-text-tertiary);">Note (optional)</span>
-              <input v-model="otNote" type="text" placeholder="e.g. Hari Raya 2026" class="contact-input mt-1 w-full">
-            </label>
-
-            <!-- Mark as paid -->
-            <label class="flex items-center gap-2.5 mb-4 cursor-pointer select-none">
-              <input v-model="otMarkPaid" type="checkbox" class="size-4 shrink-0" style="accent-color: var(--color-accent);">
-              <span class="text-[13px]" style="color: var(--color-text);">Mark as paid now</span>
-            </label>
-
-            <div v-if="otMarkPaid" class="grid grid-cols-2 gap-3 mb-4">
-              <label class="block">
-                <span class="text-[11px] font-medium uppercase tracking-wider" style="color: var(--color-text-tertiary);">Paid date</span>
-                <input v-model="otPaidAt" type="date" class="contact-input mt-1 w-full">
-              </label>
-              <label class="block">
-                <span class="text-[11px] font-medium uppercase tracking-wider" style="color: var(--color-text-tertiary);">Method</span>
-                <AdminSelect v-model="otMethod" :items="methodOptions" class="mt-1 w-full" />
-              </label>
-            </div>
-
-            <!-- Total preview -->
-            <div class="rounded-xl border px-4 py-3 mb-5 flex items-center justify-between" :style="{ borderColor: 'var(--color-border)', background: 'var(--color-bg-elevated)' }">
-              <span class="text-[12px]" style="color: var(--color-text-secondary);">Total to record</span>
-              <span class="text-[16px] font-bold tabular-nums" style="color: var(--color-accent);">{{ fmtMyr(otProjected) }}</span>
-            </div>
-
-            <div class="flex items-center justify-end gap-2 max-md:flex-col-reverse max-md:items-stretch">
-              <button type="button" class="btn-pill btn-pill-ghost text-[13px]" :disabled="savingOneTime" @click="oneTimeOpen = false">Cancel</button>
-              <button type="button" class="btn-pill btn-pill-accent text-[13px]" :disabled="savingOneTime || !otCanSubmit" @click="confirmOneTime">
-                {{ savingOneTime ? 'Recording…' : otMarkPaid ? 'Record payment' : 'Save as pending' }}
-              </button>
-            </div>
+            <AdminTeamPaymentForm :roster="roster" :initial-user-id="oneTimeUserId" cancellable @recorded="onOneTimeRecorded" @cancel="oneTimeOpen = false" />
           </div>
         </div>
       </Transition>

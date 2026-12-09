@@ -1,6 +1,6 @@
 // Dashboard sums (app/utils/dashboard.ts) — pure, no Nuxt runtime.
 import { describe, expect, it } from 'vitest'
-import { moneySplit, nextIcon, pageCount, pageOf, segmentShare, type DashboardCounts, type OrdersStats } from './dashboard'
+import { barIndexAt, moneyHeadline, moneySplit, nextIcon, pageCount, pageOf, segmentShare, type DashboardCounts, type OrdersStats } from './dashboard'
 
 const counts = (over: Partial<DashboardCounts> = {}): DashboardCounts => ({
   quotations_total: 0, quotations_draft: 0, quotations_sent: 0, quotations_conversion_pct: null,
@@ -41,6 +41,45 @@ describe('moneySplit', () => {
 
     expect(segments.find(s => s.key === 'unbilled')?.color).toBeNull()
     expect(segments.find(s => s.key === 'collected')?.color).toBe('var(--chart-primary)')
+  })
+})
+
+describe('moneyHeadline', () => {
+  it('reads contracted, collected and outstanding off the order stats, overdue off the counts', () => {
+    const head = moneyHeadline(
+      stats({ revenue: 20000, collected: 5000, pending: 15000 }),
+      counts({ invoices_overdue: 2, invoices_overdue_myr: 3500 }),
+    )
+
+    expect(head).toEqual({ contracted: 20000, collected: 5000, outstanding: 15000, overdueCount: 2, overdueMyr: 3500 })
+  })
+
+  it('treats missing or negative figures as zero', () => {
+    const head = moneyHeadline(stats({ revenue: Number.NaN, pending: -50 }), counts())
+
+    expect(head.contracted).toBe(0)
+    expect(head.outstanding).toBe(0)
+  })
+})
+
+describe('barIndexAt', () => {
+  it('maps a point across the strip to the bar under it', () => {
+    // 7 bars over 700px: each 100px wide.
+    expect(barIndexAt(0, 700, 7)).toBe(0)
+    expect(barIndexAt(99, 700, 7)).toBe(0)
+    expect(barIndexAt(100, 700, 7)).toBe(1)
+    expect(barIndexAt(650, 700, 7)).toBe(6)
+  })
+
+  it('keeps reading the end bars when the finger runs past either edge', () => {
+    expect(barIndexAt(-40, 700, 7)).toBe(0)
+    expect(barIndexAt(900, 700, 7)).toBe(6)
+    expect(barIndexAt(700, 700, 7)).toBe(6)
+  })
+
+  it('has no bar to point at when the strip is empty or not laid out', () => {
+    expect(barIndexAt(10, 700, 0)).toBe(-1)
+    expect(barIndexAt(10, 0, 7)).toBe(-1)
   })
 })
 

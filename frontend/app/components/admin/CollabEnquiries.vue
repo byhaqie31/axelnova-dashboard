@@ -83,7 +83,10 @@ watch(() => filters.page, load)
 <template>
   <div>
     <div class="flex items-center gap-3 mb-4">
-      <AdminStatusFilter v-model="filters.status" :options="statusOptions" :total="meta?.total ?? null" class="ml-auto" />
+      <AdminStatusFilter v-model="filters.status" :options="statusOptions" :total="meta?.total ?? null" class="ml-auto max-md:hidden" />
+      <AdminFilterSheet :active-count="filters.status ? 1 : 0" :total="meta?.total ?? null" inline-total @clear="filters.status = ''">
+        <AdminFilterPills v-model="filters.status" label="Status" :options="statusOptions" />
+      </AdminFilterSheet>
     </div>
 
     <p v-if="error" class="mb-4 text-[13px]" style="color: var(--color-danger);">{{ error }}</p>

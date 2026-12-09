@@ -67,7 +67,9 @@ class UsersController extends Controller
             'email' => ['required', 'email:rfc', 'max:200', Rule::unique('users', 'email')],
             'role' => ['required', Rule::in(User::WORKSPACE_ROLES)],
             'monthly_allowance_myr' => ['nullable', 'integer', 'min:0', 'max:1000000'],
+            'agreed_terms' => ['nullable', 'string', 'max:2000'],
         ]);
+        $data = $this->applyRoleRules($data, $data['role']);
 
         // No password is chosen for them (Phase 2): the account starts with an
         // unusable random one, and the welcome email carries a one-time link
@@ -90,7 +92,9 @@ class UsersController extends Controller
             'name' => ['sometimes', 'string', 'min:2', 'max:150'],
             'role' => ['sometimes', Rule::in(User::WORKSPACE_ROLES)],
             'monthly_allowance_myr' => ['sometimes', 'nullable', 'integer', 'min:0', 'max:1000000'],
+            'agreed_terms' => ['sometimes', 'nullable', 'string', 'max:2000'],
         ]);
+        $data = $this->applyRoleRules($data, $data['role'] ?? $user->role);
 
         // Never leave the platform without a founder — the only role that can
         // manage users. Blocks demoting the last one.
@@ -216,6 +220,19 @@ class UsersController extends Controller
         return $setup;
     }
 
+    /**
+     * A collaborator is paid on agreed terms, never a monthly allowance — so
+     * becoming one (or saving one) always clears the allowance, whatever was sent.
+     */
+    private function applyRoleRules(array $data, string $role): array
+    {
+        if ($role === User::ROLE_COLLABORATOR) {
+            $data['monthly_allowance_myr'] = null;
+        }
+
+        return $data;
+    }
+
     private function present(User $user): array
     {
         return [
@@ -226,6 +243,7 @@ class UsersController extends Controller
             'tier' => $user->tier(),
             'availability' => $user->availability,
             'monthly_allowance_myr' => $user->monthly_allowance_myr,
+            'agreed_terms' => $user->agreed_terms,
             'deactivated_at' => $user->deactivated_at,
             // Invited but hasn't chosen a password yet → "Resend set-up link".
             'setup_pending' => $user->password_set_at === null,

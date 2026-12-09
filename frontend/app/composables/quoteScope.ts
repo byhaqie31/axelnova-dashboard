@@ -3,7 +3,7 @@
 // `service_scope_fields`): the builder holds a flat `scopeValues` dict keyed by
 // each field's `field_key`; the engine prices them. No per-category hardcoding.
 
-import type { ScopeField } from '~/composables/usePricingEngine'
+import type { ScopeField } from '~/utils/pricing'
 
 export type ScopeValue = number | boolean | string
 

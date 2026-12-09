@@ -7,7 +7,7 @@
 // metadata now so Phase 0 (RBAC) can filter without re-touching this file;
 // until a role is wired through `/admin/me`, `visibleAdminNav()` is permissive.
 
-export type Role = 'founder' | 'marketer' | 'engineer'
+export type Role = 'founder' | 'marketer' | 'engineer' | 'collaborator'
 
 export interface AdminNavItem {
   to: string

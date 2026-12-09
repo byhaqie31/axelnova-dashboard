@@ -36,4 +36,9 @@ class UserFactory extends Factory
     {
         return $this->state(['role' => 'engineer']);
     }
+
+    public function collaborator(): static
+    {
+        return $this->state(['role' => 'collaborator', 'monthly_allowance_myr' => null]);
+    }
 }

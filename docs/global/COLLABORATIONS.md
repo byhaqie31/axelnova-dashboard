@@ -2,7 +2,9 @@
 
 Public pages for the studios Axel Nova Ventures builds **with**. The first is
 **TRLabs** ([trlabs.my](https://trlabs.my), Thaqif Rosdi), launched as the
-co-branded **Axel Nova × TRLabs** page.
+co-branded **Axel Nova × TRLabs** page. The second is **RekaWARE**
+([rekaware.com.my](https://rekaware.com.my), Nur Irfan), **Axel Nova × RekaWARE**,
+added in Dec 2026 and seeded hidden until the owner makes it Live.
 
 > **Not the referral programme.** `/partners` is the commission-based Partner
 > Program (`referral_partners`, the partner portal). A *collaboration partner*
@@ -16,7 +18,7 @@ The pages serve three audiences:
 - **Partners:** a profile page that promotes the partner studio.
 - **Studios:** a "Partner with us" application.
 
-## What exists today (v1: TRLabs, seeded)
+## What exists today (TRLabs and RekaWARE, seeded)
 
 | Piece | Where |
 |---|---|
@@ -25,8 +27,8 @@ The pages serve three audiences:
 | Public API | `GET /v1/collaborations`, `GET /v1/collaborations/{slug}` (`PublicCollaborationsController`) |
 | Project credit | `GET /v1/projects/{slug}` → `partners[]` (the "Built with TRLabs" chip on `/projects/[id]`) |
 | Leads | `POST /v1/inquiries` with `origin=partner` / `origin=collaboration` |
-| Pages | `/collaborations` (index), `/collaborations/trlabs` (hand-built, co-branded) |
-| Seed | `2026_10_11_200004_seed_trlabs_collaboration_partner.php` (data migration) |
+| Pages | `/collaborations` (index), `/collaborations/trlabs` and `/collaborations/rekaware` (each hand-built, co-branded) |
+| Seed | `2026_10_11_200004_seed_trlabs_collaboration_partner.php`, `2026_12_09_000003_seed_rekaware_collaboration_partner.php` (data migrations; RekaWARE starts hidden) |
 | Admin | Partners › Collaborations (`/admin/collaborations`) — see [Admin](#admin-partners--collaborations) |
 
 **Everyday changes happen in the admin:** the partner's profile, Live/Hidden,
@@ -109,9 +111,11 @@ GET /v1/projects/{slug}        Now also partners[] {slug, name, symbol_url, mode
   6. shared work (empty state today)
   7. "Start a project together" (`CollabInquiryForm variant="partner"`)
   - Facts, story, services and projects come from the API. Layout and section copy (including "What each studio brings") live in the page.
-- **Co-branding is token-only.** The page (and each partner card or credit chip) wears the scope class `collab-trlabs`, which re-points `--color-accent*`, `--grad-text-accent`, `--grad-cta` and `--shadow-glow` at the `--collab-trlabs-*` tokens. Inside the scope:
-  - eyebrows and `.text-gradient` run Axel Nova blue → violet → TRLabs orange;
-  - the solid accent is TRLabs rust in light mode and their orange in dark mode (the rust fails contrast on navy).
+- **`/collaborations/rekaware`** (`pages/public/collaborations/rekaware.vue`) is the same hand-built page with RekaWARE's copy (hero line, founder bio, "What each studio brings") in the `.collab-rekaware` scope. Keep the two pages' structure and hero entrance in step when changing either. While the partner is hidden the API answers 404 and the page shows its "not available" state.
+  - Logos: `public/logos/rekaware-wordmark.png` (their published wordmark) and `rekaware-symbol.png` (their RW mark, white made transparent and framed like the TRLabs symbol so the shared 74% sizing fits). An SVG from RekaWARE would be sharper; swap the path in the admin when one arrives.
+- **Co-branding is token-only.** The page (and each partner card or credit chip) wears the scope class `collab-{slug}` (`collab-trlabs`, `collab-rekaware`), which re-points `--color-accent*`, `--grad-text-accent`, `--grad-cta` and `--shadow-glow` at that partner's `--collab-{slug}-*` tokens. Inside the scope:
+  - eyebrows and `.text-gradient` run Axel Nova blue → violet → the partner colour (TRLabs orange, RekaWARE blue);
+  - the solid accent is the partner's ink in light mode (TRLabs rust, RekaWARE navy) and a colour that passes contrast in dark mode (TRLabs orange; a lighter tint of the RekaWARE blue).
   - Components never name partner colours. See [UI-STANDARDS.md § Partner co-branding](../frontend/UI-STANDARDS.md#partner-co-branding).
 - **Logo plates:** every partner mark sits on `.collab-logo-plate`, a light tile in both themes, so a dark-ink logo stays legible in dark mode.
 - **Caching:** `/collaborations` and `/collaborations/**` are `swr(300)`. There is no purge observer: an admin edit shows on the public pages within about 5 minutes (the admin says so on save). The API itself isn't cached.
@@ -187,20 +191,26 @@ public function up(): void
 
 Do not edit the seed migration; it has already run in production.
 
-**Add a second partner:** still a data migration that inserts the row (start
-it hidden, `active = false`), then manage it in the admin. It also needs what
-v1 deferred:
+**Add another partner** (RekaWARE went in this way, Dec 2026): a data migration
+that inserts the row (start it hidden, `active = false`), then manage it in the
+admin. It also needs, in the same change:
 
-- a generic `/collaborations/[slug]` template (or a hand-built page like TRLabs');
-- the partner's `--collab-{slug}-*` tokens and `.collab-{slug}` scope in `main.css`;
-- a sitemap source for the dynamic slugs.
+- its page: a hand-built `pages/public/collaborations/{slug}.vue` copied from
+  `trlabs.vue` / `rekaware.vue` (there is still no generic `[slug]` template);
+- its `--collab-{slug}-*` tokens (light + dark, checked for contrast on navy)
+  and the `.collab-{slug}` scope in `main.css`;
+- its logo files in `public/logos/` (wordmark + square symbol);
+- a seed test like `RekawareSeedTest`.
 
-Until then, the index card for a new partner would link to a page that does not exist.
+The sitemap needs nothing: it lists hand-built pages automatically. That also
+means a hidden partner's page is listed while it 404s, so make the partner Live
+soon after the deploy that ships it.
 
 ## Tests
 
 - `tests/Feature/Collaborations/PublicCollaborationsTest.php`: listing and ordering, the three-way visibility rule, credit defaults, mode validation, the project-detail credit.
 - `tests/Feature/Collaborations/TrlabsSeedTest.php`: the seed is live with its logo paths; the logo files exist and `public/collaborations/` does not. Skipped where `frontend/` isn't beside `backend/`, as in the dev container; it runs in CI.
+- `tests/Feature/Collaborations/RekawareSeedTest.php`: the seed ships hidden (no public page or card), goes public once made Live, and its logo files exist (same skip rule).
 - `tests/Feature/Collaborations/AdminCollaborationPartnersTest.php`: the admin list and counts, `hidden_reason`, profile edits (slug prohibited, site-path / URL / services validation, activity log), link defaults, duplicate links, link edit and unlink, 404s, cockpit-only.
 - `tests/Feature/Inquiries/PartnerInquiryIntakeTest.php`: both new origins, partner validation, portfolio folding, emails (incl. the admin link to the Collaborations page), the admin list split (sales list leaves collab leads out; per-partner filter).
 - `tests/Feature/Dashboard/DashboardCountsTest.php`: collab leads counted apart from sales inquiries.

@@ -20,7 +20,7 @@ export function humanizeScope(key: string): string {
 
 export type ScopeKind = 'bool' | 'number' | 'text'
 // A classified readout row. Not `ScopeField` — that name is the pricing-config
-// field (composables/usePricingEngine.ts), and two auto-imported exports with
+// field (utils/pricing.ts), and two auto-imported exports with
 // one name make Nuxt warn "Duplicated imports" on every start.
 export interface ScopeReadoutField { key: string; label: string; kind: ScopeKind; value: string; on: boolean }
 

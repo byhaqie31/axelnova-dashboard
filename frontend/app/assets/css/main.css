@@ -242,6 +242,13 @@
   --collab-trlabs-glow: rgba(255, 107, 53, 0.28);
   /* Axel Nova blue → violet flowing into the TRLabs orange: the co-brand. */
   --grad-collab-trlabs: linear-gradient(135deg, #0071E3 0%, #A855F7 52%, #FF6B35 100%);
+  --collab-rekaware-ink: #09112F;   /* RekaWARE navy — their wordmark */
+  --collab-rekaware-dot: #024FFE;   /* RekaWARE blue — the triangle in their mark */
+  --collab-rekaware-hover: #024FFE;
+  --collab-rekaware-soft: rgba(2, 79, 254, 0.08);
+  --collab-rekaware-glow: rgba(2, 79, 254, 0.24);
+  /* Axel Nova blue → violet flowing into the RekaWARE blue. */
+  --grad-collab-rekaware: linear-gradient(135deg, #0071E3 0%, #A855F7 52%, #024FFE 100%);
 }
 
 .dark {
@@ -386,6 +393,13 @@
   --collab-trlabs-soft: rgba(255, 107, 53, 0.14);
   --collab-trlabs-glow: rgba(255, 107, 53, 0.34);
   --grad-collab-trlabs: linear-gradient(135deg, #2997FF 0%, #C77DFF 52%, #FF6B35 100%);
+  /* RekaWARE navy vanishes on navy, and their blue is only 3.2:1 here, so dark
+     mode leads with a lighter tint of that blue (5.5:1). */
+  --collab-rekaware-ink: #4D84FF;
+  --collab-rekaware-hover: #7AA3FF;
+  --collab-rekaware-soft: rgba(77, 132, 255, 0.14);
+  --collab-rekaware-glow: rgba(77, 132, 255, 0.34);
+  --grad-collab-rekaware: linear-gradient(135deg, #2997FF 0%, #C77DFF 52%, #4D84FF 100%);
 }
 
 *, *::before, *::after { box-sizing: border-box; }
@@ -1314,6 +1328,45 @@ h1 { letter-spacing: -0.045em; }
   background: rgba(0, 0, 0, 0.28);
 }
 
+/* Phone bottom sheet (AdminFilterSheet): rises from the bottom edge over the
+   tab bar (z-30) and under modals (z-50+), grabber on top, a body that
+   scrolls on its own, a footer that clears the home indicator. */
+.admin-sheet-scrim {
+  position: fixed;
+  inset: 0;
+  z-index: 45;
+  background: rgba(0, 0, 0, 0.28);
+  touch-action: none;
+}
+.admin-sheet {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 46;
+  display: flex;
+  flex-direction: column;
+  max-height: 85dvh;
+  border-radius: 26px 26px 0 0;
+  background: var(--color-bg);
+  box-shadow: var(--shadow-lg);
+  padding-bottom: max(12px, env(safe-area-inset-bottom));
+}
+.admin-sheet:focus { outline: none; }
+.admin-sheet-body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 4px 20px 20px;
+}
+.admin-sheet-foot {
+  display: flex;
+  gap: 10px;
+  padding: 12px 20px 0;
+  border-top: 1px solid var(--color-border);
+}
+
 /* Menu rows (the drop panel + the More page): icon tile, label, trailing
    chevron / tick / arrow. In a .admin-menu-list they get inset hairlines that
    start where the label does. */
@@ -1453,6 +1506,23 @@ h1 { letter-spacing: -0.045em; }
   background: var(--color-bg-elevated);
   box-shadow: var(--shadow-sm);
   min-width: 0;
+}
+
+/* Loading placeholder: a soft block standing in for a figure, a row or a
+   chart while its data lands. One tone and one pulse everywhere (the
+   dashboard's cards all use it); still under reduced motion. Size it with
+   utilities (h-4 w-24 …). */
+.skeleton {
+  display: block;
+  border-radius: 8px;
+  background: var(--color-bg-secondary);
+  animation: skeleton-pulse 1.4s ease-in-out infinite;
+}
+@keyframes skeleton-pulse {
+  50% { opacity: 0.55; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .skeleton { animation: none; }
 }
 .admin-table-card {
   border: 1px solid var(--color-border);
@@ -1697,6 +1767,16 @@ input[type="number"] {
 }
 .collab-trlabs .btn-pill-accent { box-shadow: 0 8px 24px var(--collab-trlabs-glow); }
 .collab-trlabs .btn-pill-accent:hover { box-shadow: 0 12px 32px var(--collab-trlabs-glow); }
+.collab-rekaware {
+  --color-accent: var(--collab-rekaware-ink);
+  --color-accent-hover: var(--collab-rekaware-hover);
+  --color-accent-soft: var(--collab-rekaware-soft);
+  --grad-text-accent: var(--grad-collab-rekaware);
+  --grad-cta: var(--grad-collab-rekaware);
+  --shadow-glow: 0 0 0 4px var(--collab-rekaware-soft);
+}
+.collab-rekaware .btn-pill-accent { box-shadow: 0 8px 24px var(--collab-rekaware-glow); }
+.collab-rekaware .btn-pill-accent:hover { box-shadow: 0 12px 32px var(--collab-rekaware-glow); }
 
 /* The light tile every partner (and the paired Axel Nova) mark sits on. */
 .collab-logo-plate {

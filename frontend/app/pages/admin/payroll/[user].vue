@@ -13,7 +13,16 @@ function errMessage(e: unknown): string | undefined {
   return (e as { data?: { message?: string } } | null)?.data?.message
 }
 
-interface UserInfo { id: number, name: string, role: string, deactivated: boolean, monthly_allowance_myr: number | null }
+interface UserInfo {
+  id: number
+  name: string
+  role: string
+  deactivated: boolean
+  monthly_allowance_myr: number | null
+  // Collaborators: paid on agreed terms (one-offs only) — no allowance.
+  collaborator?: boolean
+  agreed_terms?: string | null
+}
 interface YearSummary {
   count: number
   gross_total_myr: number
@@ -106,7 +115,8 @@ const tiles = computed(() => {
   const base = [
     { key: 'paid', label: 'Paid', value: fmtMyr(s?.paid_total_myr ?? 0), fg: 'var(--color-success)', bg: 'var(--status-succeeded-bg)' },
     { key: 'pending', label: 'Pending', value: fmtMyr(s?.pending_total_myr ?? 0), fg: 'var(--color-warning)', bg: 'var(--status-refunded-bg)' },
-    { key: 'allowance', label: 'Allowance', value: fmtMyr(s?.allowance_total_myr ?? 0), fg: 'var(--color-accent)', bg: 'var(--color-accent-soft)' },
+    // A collaborator never has an allowance — the tile would only ever read RM 0.
+    ...(detail.value?.user.collaborator ? [] : [{ key: 'allowance', label: 'Allowance', value: fmtMyr(s?.allowance_total_myr ?? 0), fg: 'var(--color-accent)', bg: 'var(--color-accent-soft)' }]),
     { key: 'extras', label: 'Task extras', value: fmtMyr(s?.extras_total_myr ?? 0), fg: 'var(--color-accent)', bg: 'var(--color-accent-soft)' },
   ]
   // Only surface the one-time tile in years that actually have one-off pay.
@@ -193,9 +203,13 @@ function roleLabel(role: string) {
           </span>
           <div class="max-md:min-w-0">
             <h1 class="text-[24px] font-bold tracking-tight max-md:wrap-break-word" style="color: var(--color-text);">{{ detail.user.name }}</h1>
-            <p class="text-[13px] mt-0.5" style="color: var(--color-text-secondary);">
+            <p v-if="detail.user.collaborator" class="text-[13px] mt-0.5" style="color: var(--color-text-secondary);">
+              Collaborator · paid on agreed terms
+            </p>
+            <p v-else class="text-[13px] mt-0.5" style="color: var(--color-text-secondary);">
               {{ roleLabel(detail.user.role) }} · Allowance {{ fmtMyr(detail.user.monthly_allowance_myr) }}
             </p>
+            <p v-if="detail.user.collaborator && detail.user.agreed_terms" class="text-[12px] mt-1 whitespace-pre-line break-words max-w-xl" style="color: var(--color-text-tertiary);">{{ detail.user.agreed_terms }}</p>
           </div>
         </div>
         <div class="flex items-center gap-2 max-md:w-full">
@@ -212,7 +226,11 @@ function roleLabel(role: string) {
       <div v-if="!detail.years.length" class="rounded-2xl border p-12 text-center" :style="{ borderColor: 'var(--color-border)', background: 'var(--color-bg)' }">
         <UIcon name="i-lucide-receipt" class="size-8 mb-3 mx-auto" :style="{ color: 'var(--color-text-tertiary)' }" />
         <p class="text-[14px] font-medium mb-1" :style="{ color: 'var(--color-text)' }">No payslips yet</p>
-        <p class="text-[12px]" :style="{ color: 'var(--color-text-secondary)' }">Generate {{ detail.user.name.split(' ')[0] }}'s first payslip from the payroll roster.</p>
+        <p class="text-[12px]" :style="{ color: 'var(--color-text-secondary)' }">
+          {{ detail.user.collaborator
+            ? `Record ${detail.user.name.split(' ')[0]}'s first payment from the Collaborators section on the payroll roster.`
+            : `Generate ${detail.user.name.split(' ')[0]}'s first payslip from the payroll roster.` }}
+        </p>
       </div>
 
       <template v-else>

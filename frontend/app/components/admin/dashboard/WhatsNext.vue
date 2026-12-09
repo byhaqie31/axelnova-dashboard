@@ -1,13 +1,15 @@
 <script setup lang="ts">
 // "What's next" — everything waiting on the founder, most urgent first
 // (GET /api/v1/admin/dashboard/next): overdue money, late deliveries, quotes
-// about to lapse, unanswered inquiries, feedback to approve … Four cards a
-// page with ‹ › to page through, pills to narrow by group, and each card a
-// link straight to the record to act on.
+// about to lapse, unanswered inquiries, feedback to approve … Pills narrow
+// by group; each item links straight to the record to act on. Wide screens:
+// four cards a page with ‹ › to page through. Phones: compact rows, five at a
+// time, with "Show more" at the bottom instead of arrows at the top.
 import { formatMyr } from '~/utils/money'
 import { nextIcon, pageCount, pageOf, type NextGroup, type NextItem, type NextResponse, type NextTone } from '~/utils/dashboard'
 
 const PAGE_SIZE = 4
+const PHONE_STEP = 5
 
 const { apiFetch } = useAdminAuth()
 
@@ -45,7 +47,17 @@ const filtered = computed<NextItem[]>(() => {
 })
 const pages = computed(() => pageCount(filtered.value.length, PAGE_SIZE))
 const visible = computed(() => pageOf(filtered.value, page.value, PAGE_SIZE))
-watch(group, () => { page.value = 1 })
+// Phone: rows shown so far — grows by PHONE_STEP per "Show more".
+const phoneShown = ref(PHONE_STEP)
+const phoneVisible = computed(() => filtered.value.slice(0, phoneShown.value))
+const phoneMore = computed(() => Math.min(PHONE_STEP, filtered.value.length - phoneShown.value))
+function togglePhoneMore() {
+  phoneShown.value = phoneMore.value > 0 ? phoneShown.value + PHONE_STEP : PHONE_STEP
+}
+watch(group, () => {
+  page.value = 1
+  phoneShown.value = PHONE_STEP
+})
 
 // Status colours carry the urgency, always beside an icon and the kind label.
 const TONE: Record<NextTone, { fg: string, bg: string }> = {
@@ -71,11 +83,12 @@ const TONE: Record<NextTone, { fg: string, bg: string }> = {
           <UIcon name="i-lucide-refresh-cw" class="size-4" :class="{ 'animate-spin': loading }" />
         </button>
         <template v-if="pages > 1">
-          <button type="button" class="dash-icon-btn" aria-label="Previous" :disabled="page <= 1" @click="page--">
+          <!-- Wide screens only; a phone pages with "Show more" below. -->
+          <button type="button" class="dash-icon-btn max-md:hidden" aria-label="Previous" :disabled="page <= 1" @click="page--">
             <UIcon name="i-lucide-chevron-left" class="size-4" />
           </button>
-          <span class="text-[12px] tabular-nums px-1" style="color: var(--color-text-secondary);">{{ page }} / {{ pages }}</span>
-          <button type="button" class="dash-icon-btn" aria-label="Next" :disabled="page >= pages" @click="page++">
+          <span class="text-[12px] tabular-nums px-1 max-md:hidden" style="color: var(--color-text-secondary);">{{ page }} / {{ pages }}</span>
+          <button type="button" class="dash-icon-btn max-md:hidden" aria-label="Next" :disabled="page >= pages" @click="page++">
             <UIcon name="i-lucide-chevron-right" class="size-4" />
           </button>
         </template>
@@ -98,8 +111,19 @@ const TONE: Record<NextTone, { fg: string, bg: string }> = {
 
     <p v-if="error" class="text-[13px]" style="color: var(--color-danger);">{{ error }}</p>
 
-    <div v-else-if="loading && !data" class="grid sm:grid-cols-2 gap-3">
-      <div v-for="n in 4" :key="n" class="next-card next-skeleton" />
+    <div v-else-if="loading && !data" aria-hidden="true">
+      <div class="max-md:hidden grid grid-cols-2 gap-3">
+        <span v-for="n in 4" :key="n" class="skeleton next-skeleton-card" />
+      </div>
+      <div class="md:hidden space-y-1">
+        <div v-for="n in 4" :key="n" class="flex items-center gap-3 py-2">
+          <span class="skeleton size-9 rounded-xl shrink-0" />
+          <span class="flex-1 space-y-1.5">
+            <span class="skeleton h-3.5 w-3/5" />
+            <span class="skeleton h-3 w-4/5" />
+          </span>
+        </div>
+      </div>
     </div>
 
     <div
@@ -111,22 +135,51 @@ const TONE: Record<NextTone, { fg: string, bg: string }> = {
       <p class="text-[12px] mt-0.5" style="color: var(--color-text-secondary);">New inquiries, due invoices and quotes about to lapse show up here.</p>
     </div>
 
-    <ul v-else class="grid sm:grid-cols-2 gap-3">
-      <li v-for="item in visible" :key="item.key" class="min-w-0">
-        <NuxtLink :to="item.url" class="next-card group">
-          <div class="flex items-center gap-2 mb-2.5">
-            <span class="size-7 rounded-lg inline-flex items-center justify-center shrink-0" :style="{ background: TONE[item.tone].bg, color: TONE[item.tone].fg }">
-              <UIcon :name="nextIcon(item.kind)" class="size-4" />
+    <template v-else>
+      <ul class="max-md:hidden grid grid-cols-2 gap-3">
+        <li v-for="item in visible" :key="item.key" class="min-w-0">
+          <NuxtLink :to="item.url" class="next-card group">
+            <div class="flex items-center gap-2 mb-2.5">
+              <span class="size-7 rounded-lg inline-flex items-center justify-center shrink-0" :style="{ background: TONE[item.tone].bg, color: TONE[item.tone].fg }">
+                <UIcon :name="nextIcon(item.kind)" class="size-4" />
+              </span>
+              <span class="text-[12px] font-medium truncate" :style="{ color: TONE[item.tone].fg }">{{ item.kind }}</span>
+              <UIcon name="i-lucide-arrow-up-right" class="next-go size-4 ml-auto shrink-0" style="color: var(--color-text-tertiary);" />
+            </div>
+            <p class="text-[14px] font-semibold leading-snug truncate" style="color: var(--color-text);">{{ item.title }}</p>
+            <p class="text-[12px] mt-0.5 line-clamp-2" style="color: var(--color-text-secondary);">{{ item.detail }}</p>
+            <p v-if="item.amount_myr !== null" class="text-[15px] font-bold tabular-nums mt-2" style="color: var(--color-text);">{{ formatMyr(item.amount_myr) }}</p>
+          </NuxtLink>
+        </li>
+      </ul>
+
+      <!-- Phone: one compact row per item, the amount on the right. -->
+      <ul class="md:hidden -mx-2">
+        <li v-for="item in phoneVisible" :key="item.key">
+          <NuxtLink :to="item.url" class="next-row">
+            <span class="size-9 rounded-xl inline-flex items-center justify-center shrink-0" :style="{ background: TONE[item.tone].bg, color: TONE[item.tone].fg }">
+              <UIcon :name="nextIcon(item.kind)" class="size-4.5" />
             </span>
-            <span class="text-[12px] font-medium truncate" :style="{ color: TONE[item.tone].fg }">{{ item.kind }}</span>
-            <UIcon name="i-lucide-arrow-up-right" class="next-go size-4 ml-auto shrink-0" style="color: var(--color-text-tertiary);" />
-          </div>
-          <p class="text-[14px] font-semibold leading-snug truncate" style="color: var(--color-text);">{{ item.title }}</p>
-          <p class="text-[12px] mt-0.5 line-clamp-2" style="color: var(--color-text-secondary);">{{ item.detail }}</p>
-          <p v-if="item.amount_myr !== null" class="text-[15px] font-bold tabular-nums mt-2" style="color: var(--color-text);">{{ formatMyr(item.amount_myr) }}</p>
-        </NuxtLink>
-      </li>
-    </ul>
+            <span class="min-w-0 flex-1">
+              <span class="block text-[14px] font-semibold leading-snug truncate" style="color: var(--color-text);">{{ item.title }}</span>
+              <span class="block text-[12px] truncate" style="color: var(--color-text-secondary);">
+                <span class="font-medium" :style="{ color: TONE[item.tone].fg }">{{ item.kind }}</span> · {{ item.detail }}
+              </span>
+            </span>
+            <span v-if="item.amount_myr !== null" class="text-[13px] font-semibold tabular-nums shrink-0" style="color: var(--color-text);">{{ formatMyr(item.amount_myr) }}</span>
+            <UIcon v-else name="i-lucide-chevron-right" class="size-4 shrink-0" style="color: var(--color-text-tertiary);" />
+          </NuxtLink>
+        </li>
+      </ul>
+      <button
+        v-if="filtered.length > PHONE_STEP"
+        type="button"
+        class="next-more md:hidden"
+        @click="togglePhoneMore">
+        {{ phoneMore > 0 ? `Show ${phoneMore} more` : 'Show less' }}
+        <UIcon name="i-lucide-chevron-down" class="size-4 transition-transform" :class="{ 'rotate-180': phoneMore <= 0 }" />
+      </button>
+    </template>
   </section>
 </template>
 
@@ -155,14 +208,36 @@ const TONE: Record<NextTone, { fg: string, bg: string }> = {
 .next-card:focus-visible .next-go {
   opacity: 1;
 }
-.next-skeleton {
-  background: var(--color-bg-secondary);
-  border-color: transparent;
-  animation: next-pulse 1.4s ease-in-out infinite;
+.next-skeleton-card {
+  height: 124px;
+  border-radius: 14px;
 }
-@keyframes next-pulse {
-  50% { opacity: 0.55; }
+.next-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 60px;
+  padding: 8px;
+  border-radius: 12px;
+  transition: background 0.15s ease;
 }
+.next-row:active,
+.next-row:focus-visible { background: var(--color-bg-secondary); }
+.next-more {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  width: 100%;
+  min-height: 44px;
+  margin-top: 6px;
+  border-radius: 12px;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--color-accent);
+  transition: background 0.15s ease;
+}
+.next-more:active { background: var(--color-accent-soft); }
 .dash-icon-btn {
   display: inline-flex;
   align-items: center;
@@ -185,8 +260,7 @@ const TONE: Record<NextTone, { fg: string, bg: string }> = {
   .dash-icon-btn { width: 40px; height: 40px; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .next-card, .next-go { transition: none; }
+  .next-card, .next-go, .next-row, .next-more { transition: none; }
   .next-card:hover { transform: none; }
-  .next-skeleton { animation: none; }
 }
 </style>

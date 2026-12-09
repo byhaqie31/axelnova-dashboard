@@ -93,7 +93,10 @@ const statusStyle = (s: BlogPostAdmin['status']) => s === 'published'
 
     <div class="flex flex-wrap items-center gap-3 mb-6">
       <AdminExpandingSearch v-model="filters.q" placeholder="Search by title…" />
-      <AdminStatusFilter v-model="filters.status" :options="blogStatusOptions" :total="meta?.total ?? posts.length" class="ml-auto" />
+      <AdminStatusFilter v-model="filters.status" :options="blogStatusOptions" :total="meta?.total ?? posts.length" class="ml-auto max-md:hidden" />
+      <AdminFilterSheet :active-count="filters.status ? 1 : 0" :total="meta?.total ?? posts.length" @clear="filters.status = ''">
+        <AdminFilterPills v-model="filters.status" label="Status" :options="blogStatusOptions" />
+      </AdminFilterSheet>
     </div>
 
     <p v-if="error" class="mb-6 text-[13px]" style="color: var(--color-danger);">{{ error }}</p>

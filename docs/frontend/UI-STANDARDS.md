@@ -369,9 +369,9 @@ The one package card for `/services` (brief: first 5 features + "+N more feature
 
 Pages and cards for a studio partner (see [COLLABORATIONS.md](../global/COLLABORATIONS.md)) carry the partner's brand **through tokens only**:
 
-- **Scope class.** Wrap the partner's page, card or chip in `.collab-{slug}` (today: `.collab-trlabs`, defined last in `main.css`). It re-points `--color-accent`, `--color-accent-hover`, `--color-accent-soft`, `--grad-text-accent`, `--grad-cta` and `--shadow-glow` at the partner's `--collab-{slug}-*` tokens, so eyebrows, `.text-gradient`, `SectionHeader` rules, selected pills, focus glows and `.btn-pill-accent` all take the co-brand. Components never name a partner colour.
-- **The co-brand gradient** runs Axel Nova blue → violet → the partner's colour (`--grad-collab-trlabs`), so shared elements read as both studios.
-- **Dark mode picks the partner colour that passes contrast.** The TRLabs rust (`#832B00`) is the light-mode accent; on navy it fails contrast, so `.dark` swaps the accent to their orange (`#FF6B35`).
+- **Scope class.** Wrap the partner's page, card or chip in `.collab-{slug}` (today: `.collab-trlabs` and `.collab-rekaware`, defined last in `main.css`). It re-points `--color-accent`, `--color-accent-hover`, `--color-accent-soft`, `--grad-text-accent`, `--grad-cta` and `--shadow-glow` at the partner's `--collab-{slug}-*` tokens, so eyebrows, `.text-gradient`, `SectionHeader` rules, selected pills, focus glows and `.btn-pill-accent` all take the co-brand. Components never name a partner colour.
+- **The co-brand gradient** runs Axel Nova blue → violet → the partner's colour (`--grad-collab-trlabs`, `--grad-collab-rekaware`), so shared elements read as both studios.
+- **Dark mode picks the partner colour that passes contrast.** The TRLabs rust (`#832B00`) is the light-mode accent; on navy it fails contrast, so `.dark` swaps the accent to their orange (`#FF6B35`). The RekaWARE navy (`#09112F`) leads in light mode; their blue (`#024FFE`) is only 3.2:1 on navy, so `.dark` uses a lighter tint of it (`#4D84FF`, 5.5:1), with its own `--collab-rekaware-hover`. Both of their colours are blue, so its hero glow (Axel Nova blue meeting RekaWARE blue) is subtler than TRLabs'.
 - **Logo plates.** Every partner mark, and the Axel Nova mark it is paired with, sits on `.collab-logo-plate`: `--collab-logo-plate` is white in light mode and `#F5F5F7` in dark mode, with a hairline border and `--shadow-sm`. A dark-ink logo therefore stays legible in both themes without a second logo file.
 - **A new partner** gets its own `--collab-{slug}-*` tokens (light + `.dark`) and its own `.collab-{slug}` scope block. An unknown slug simply falls back to the house accent.
 
@@ -737,7 +737,11 @@ Every admin index page uses the **same filter row** so they read identically —
 2. [`<AdminFilterMenu>`](frontend/app/components/admin/FilterMenu.vue) — a funnel button beside the search that opens a popover holding the page's **secondary** filters (type / method / gateway …), each an [`<AdminFilterPills>`](frontend/app/components/admin/FilterPills.vue) group (§12.6). Pass `:active-count` (count of non-empty secondary filters) for the badge + accent state and `@clear` to reset them. Omit it entirely when a page has no secondary filters (e.g. Orders).
 3. [`<AdminStatusFilter>`](frontend/app/components/admin/StatusFilter.vue) — **right**, via `class="ml-auto"`, carrying `:total` (record count) + the primary Status filter.
 
-`Total | Status` always lives on the right and nothing else does; everything page-specific collapses into the funnel, keeping the row uncluttered at every width.
+`Total | Status` always lives on the right and nothing else does; everything page-specific collapses into the funnel, keeping the row uncluttered on a wide screen.
+
+**On a phone (< md) the row is search + [`<AdminFilterSheet>`](frontend/app/components/admin/FilterSheet.vue).** Dropdowns stack into extra rows on a phone, so every control in 2–3 (and any inline filter pills, like the Users roles) takes `max-md:hidden`, and the page lists the same filters again inside the sheet — status first, each an `AdminFilterPills` group (`multiple` for a multi-select status). The sheet puts a round filter button (badge = filters in use) at the right of the search and `Total n` on the line below, right-aligned (a row with no search passes `inline-total`); the button opens a bottom sheet where taps apply at once and **Show n results** closes it. Pass `:active-count` (every filter off its default, status included), `:total`, and `@clear` resetting all of them. The search takes the free width (`max-md:flex-1` is built into `AdminExpandingSearch`). Desktop is unchanged.
+
+**Loading placeholders.** While a card's data loads, stand in for it with the `.skeleton` block (`main.css`: `--color-bg-secondary`, one shared pulse, still under reduced motion), sized with utilities (`skeleton h-4 w-24`), shaped like what will land — figure, rows, chart. Not a "Loading…" line. The dashboard's cards are the reference.
 
 ### 12.12 Query-param pill tabs
 

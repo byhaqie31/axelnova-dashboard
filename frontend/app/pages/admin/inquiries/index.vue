@@ -45,6 +45,12 @@ const originOptions = [
   { value: 'quote', label: 'Quote form' },
   { value: 'contact', label: 'Contact form' },
 ]
+// Phone filter sheet: everything narrowed, and a reset back to "All".
+const filterCount = computed(() => (filters.status ? 1 : 0) + (filters.origin ? 1 : 0))
+function clearFilters() {
+  filters.status = ''
+  filters.origin = ''
+}
 const originLabels: Record<Inquiry['origin'], string> = {
   quote: 'Quote form',
   contact: 'Contact form',
@@ -115,10 +121,14 @@ function fmtDate(iso: string) {
     </div>
 
     <!-- Filters -->
-    <div class="flex flex-wrap items-center max-md:justify-end gap-3 mb-6">
+    <div class="flex flex-wrap items-center gap-3 mb-6">
       <AdminExpandingSearch v-model="filters.search" placeholder="Search by name, email, company…" />
-      <AdminStatusFilter v-model="filters.origin" :options="originOptions" label="Form" class="ml-auto" />
-      <AdminStatusFilter v-model="filters.status" :options="statusOptions" :total="meta?.total ?? null" />
+      <AdminStatusFilter v-model="filters.origin" :options="originOptions" label="Form" class="ml-auto max-md:hidden" />
+      <AdminStatusFilter v-model="filters.status" :options="statusOptions" :total="meta?.total ?? null" class="max-md:hidden" />
+      <AdminFilterSheet :active-count="filterCount" :total="meta?.total ?? null" @clear="clearFilters">
+        <AdminFilterPills v-model="filters.status" label="Status" :options="statusOptions" />
+        <AdminFilterPills v-model="filters.origin" label="Form" :options="originOptions" />
+      </AdminFilterSheet>
     </div>
 
     <p v-if="error" class="mb-6 text-[13px]" style="color: var(--color-danger);">{{ error }}</p>

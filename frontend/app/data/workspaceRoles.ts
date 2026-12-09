@@ -5,7 +5,7 @@
 // neutral/accent chip. Follows the {value,label,color,bg} map pattern
 // established by data/availabilityStatuses.ts.
 export interface RoleOption {
-  value: 'marketer' | 'engineer'
+  value: 'marketer' | 'engineer' | 'collaborator'
   label: string
   color: string
   bg: string
@@ -15,7 +15,13 @@ export interface RoleOption {
 export const workspaceRoleOptions: RoleOption[] = [
   { value: 'marketer', label: 'Marketer', color: 'var(--color-accent)', bg: 'var(--color-accent-soft)' },
   { value: 'engineer', label: 'Engineer', color: 'var(--color-text-secondary)', bg: 'var(--color-bg-secondary)' },
+  // An outside engineer / dev on project work — paid on agreed terms (one-off
+  // payouts, never an allowance); sees only the tasks assigned to them.
+  { value: 'collaborator', label: 'Collaborator', color: 'var(--color-success)', bg: 'var(--color-success-soft)' },
 ]
+
+/** Paid on agreed terms, not an allowance — the forms swap the allowance field for Agreed terms. */
+export const isCollaboratorRole = (role: string | null | undefined) => role === 'collaborator'
 
 export const founderRoleMeta = { label: 'Founder', color: 'var(--color-warning)', bg: 'var(--color-warning-soft)' }
 

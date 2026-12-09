@@ -65,6 +65,9 @@ class PayrollController extends Controller
         ]);
 
         $user = User::findOrFail($data['user_id']);
+        if ($user->isCollaborator()) {
+            return $this->collaboratorRefusal($user);
+        }
         $tasks = $this->pendingExtras($user->id)->get();
         $extras = (int) $tasks->sum('pay_amount_myr');
 
@@ -125,30 +128,48 @@ class PayrollController extends Controller
                 ->pluck('user_id')->flip()
             : collect();
 
-        $rows = $users->map(function (User $u) use ($extras, $taken, $period) {
+        // Paid this year per person — one grouped query (the period's year, else
+        // the current one). The collaborators section shows it per row.
+        $year = $period ? substr($period, 0, 4) : null;
+        $paidByUser = PayrollEntry::whereNotNull('paid_at')
+            ->where('period_label', 'like', ($year ?? now()->format('Y')).'-%')
+            ->selectRaw('user_id, COALESCE(SUM(gross_myr), 0) as total')
+            ->groupBy('user_id')
+            ->pluck('total', 'user_id');
+
+        $rows = $users->map(function (User $u) use ($extras, $taken, $period, $paidByUser) {
             $ex = $extras->get($u->id);
             $sum = (int) ($ex->total ?? 0);
-            $allowance = $u->monthly_allowance_myr;
+            // Collaborators are paid on agreed terms — no allowance, never in the
+            // monthly run (so never "generated" for a period).
+            $collaborator = $u->isCollaborator();
+            $allowance = $collaborator ? null : $u->monthly_allowance_myr;
 
             return [
                 'user_id' => $u->id,
                 'name' => $u->name,
                 'role' => $u->role,
+                'collaborator' => $collaborator,
+                'agreed_terms' => $collaborator ? $u->agreed_terms : null,
                 'deactivated' => $u->deactivated_at !== null,
                 'monthly_allowance_myr' => $allowance,
                 'pending_extras_count' => (int) ($ex->cnt ?? 0),
                 'pending_extras_myr' => $sum,
                 'projected_gross_myr' => (int) ($allowance ?? 0) + $sum,
-                'period_taken' => $period ? $taken->has($u->id) : null,
+                'period_taken' => $period && ! $collaborator ? $taken->has($u->id) : null,
+                'paid_this_year_myr' => (int) ($paidByUser[$u->id] ?? 0),
             ];
         })->values();
 
-        // Dashboard summary — this-period figures over ACTIVE teammates, plus the
-        // year-to-date paid total for the period's year.
-        $active = $rows->reject(fn (array $r) => $r['deactivated']);
-        $year = $period ? substr($period, 0, 4) : null;
+        // Dashboard summary — this-period figures over ACTIVE TEAMMATES (never
+        // collaborators — they aren't team pay), plus the team's year-to-date
+        // paid total for the period's year.
+        $team = $rows->reject(fn (array $r) => $r['collaborator']);
+        $active = $team->reject(fn (array $r) => $r['deactivated']);
+        // Every paid slip of the year minus the collaborators' — so a slip whose
+        // user row is gone still counts, exactly as before collaborators existed.
         $paidThisYear = $year
-            ? (int) PayrollEntry::whereNotNull('paid_at')->where('period_label', 'like', $year.'-%')->sum('gross_myr')
+            ? (int) $paidByUser->sum() - (int) $rows->where('collaborator', true)->sum('paid_this_year_myr')
             : 0;
 
         return response()->json([
@@ -199,6 +220,8 @@ class PayrollController extends Controller
                 'role' => $user->role,
                 'deactivated' => $user->deactivated_at !== null,
                 'monthly_allowance_myr' => $user->monthly_allowance_myr,
+                'collaborator' => $user->isCollaborator(),
+                'agreed_terms' => $user->agreed_terms,
             ],
             'years' => $byYear->keys()->map(fn ($y) => (int) $y)->sortDesc()->values(),
             'summary_by_year' => $byYear,
@@ -228,6 +251,9 @@ class PayrollController extends Controller
         ]);
 
         $user = User::findOrFail($data['user_id']);
+        if ($user->isCollaborator()) {
+            return $this->collaboratorRefusal($user);
+        }
 
         $result = DB::transaction(function () use ($data, $user, $request) {
             // One MONTHLY payslip per member per period (backed by the generated
@@ -415,5 +441,13 @@ class PayrollController extends Controller
             ->where('status', 'payment_pending')
             ->whereNull('payroll_entry_id')
             ->whereNotNull('pay_amount_myr');
+    }
+
+    /** Collaborators are paid on agreed terms — the monthly run refuses them. */
+    private function collaboratorRefusal(User $user): JsonResponse
+    {
+        return response()->json([
+            'message' => "{$user->name} is a collaborator — paid on agreed terms, not the monthly run. Record a one-time payment instead.",
+        ], 422);
     }
 }

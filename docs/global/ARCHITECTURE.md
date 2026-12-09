@@ -33,7 +33,7 @@ axelnova-dashboard/
 | `pricing_configs` | Versioned pricing formula JSON — only one row `active=true` at a time |
 | `quote_requests` | Lead submissions from the public quote builder |
 | `quote_request_addons` | Denormalised add-ons selected per quote request |
-| `users` | Team accounts (authenticated via Sanctum). `role` = founder/marketer/engineer (COCKPIT_ROLES/WORKSPACE_ROLES on the model); `availability` (Task 4, self-service, available\|busy); `monthly_allowance_myr` (Task 7, nullable, snapshotted onto payslips); `deactivated_at` (Task 8 — nullable persistent lockout, set/cleared from `/admin/users`, checked at login on both `/v1/admin` and `/v1/team`); `password_set_at` (email Phase 2 — null while an invited teammate hasn't chosen a password yet → `setup_pending` in the admin payload; pre-Phase-2 rows backfilled to `created_at`) |
+| `users` | Team accounts (authenticated via Sanctum). `role` = founder/marketer/engineer/collaborator (COCKPIT_ROLES/WORKSPACE_ROLES on the model) — **collaborator** (`User::ROLE_COLLABORATOR`, 2026-12) is an outside engineer / dev on project work, paid on agreed terms: one-off payouts only (the monthly payslip run + its preview 422 them), no allowance (the API clears it on create / role switch), only the tasks assigned to them in `/team` (empty `pool`, claim 403), listed apart on Payroll and kept out of the team figures (headcount, projected, paid this year) — not a studio (`collaboration_partners`) and not a referral partner (partner portal); `agreed_terms` (2026-12, nullable text — what a collaborator is paid, shown when recording their payouts); `availability` (Task 4, self-service, available\|busy); `monthly_allowance_myr` (Task 7, nullable, snapshotted onto payslips); `deactivated_at` (Task 8 — nullable persistent lockout, set/cleared from `/admin/users`, checked at login on both `/v1/admin` and `/v1/team`); `password_set_at` (email Phase 2 — null while an invited teammate hasn't chosen a password yet → `setup_pending` in the admin payload; pre-Phase-2 rows backfilled to `created_at`) |
 
 ### Planned (Phase 4+)
 
@@ -185,7 +185,8 @@ GET   /v1/team/tasks                 {pool, mine} — the kanban/calendar feed i
                                      Founders also get `team` (every task assigned to someone else,
                                      any status) for the whole-team view; the key is absent for other
                                      roles. Read-only — claim/status still refuse tasks that aren't yours
-POST  /v1/team/tasks/{id}/claim      Pick up a pool task (assignee=me + in_progress; 409 if taken)
+POST  /v1/team/tasks/{id}/claim      Pick up a pool task (assignee=me + in_progress; 409 if taken;
+                                     403 for a collaborator — they get an empty pool and work assigned tasks only)
 PATCH /v1/team/tasks/{id}/status     Own tasks only — {status: in_progress|completed|open, note?};
                                      completing with pay forks to payment_pending; 'open' releases
                                      back to the pool; notes append as "[Y-m-d H:i] Name: note"
@@ -411,8 +412,9 @@ Public marketing routes (`/`, `/about`, `/company`, `/contact`, `/services{,/**}
                       cookie) and installing the admin as an app (public/favicon/admin.webmanifest, /admin scope)
 /admin/leads          Lead list (Sanctum-protected)
 /admin/leads/[id]     Lead detail + actions
-/admin/users          Team provisioning — create (marketer|engineer only; founder not creatable from
-                      the UI, though the backend whitelist still allows it), edit (name/role/allowance;
+/admin/users          Team provisioning — create (marketer|engineer|collaborator; founder not creatable from
+                      the UI, though the backend whitelist still allows it), edit (name/role/allowance — or
+                      Agreed terms instead of the allowance for a collaborator;
                       founder rows keep a locked role), deactivate/reactivate (confirm dialog), "Resend set-up link" /
                       "Send reset link" (by `setup_pending`) — no password is ever chosen or shown here
 /admin/tasks          Tasks engine — scannable one-line listing (title/assignee/priority/deadline/status);
@@ -428,7 +430,9 @@ Public marketing routes (`/`, `/about`, `/company`, `/contact`, `/services{,/**}
 /admin/payroll        Payroll — generate a monthly payslip (member + period, with live preview) or
                       Record one-time payment (bonus / ad-hoc payout, optional pending-tasks sweep,
                       mark-paid-now toggle), itemised ledger (allowance/extras/discretionary/gross),
-                      Settle (confirm). Legacy rows render gross-only
+                      Settle (confirm). Legacy rows render gross-only. Collaborators sit in their own
+                      section under the team (agreed terms, pending task pay, paid this year, Record
+                      payment → the one-off dialog preselected) — no Generate, outside the tiles
 
 /admin/blog           Blog CMS — list (status / search filters, views), New post
 /admin/blog/[id]      Editor (`new` or an id) — title, introduction, ordered section cards (Markdown-backed

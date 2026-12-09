@@ -9,8 +9,8 @@ definePageMeta({ layout: 'public' })
 
 // The studios Axel Nova builds with — NOT the referral programme (/partners).
 // Each partner card (CollabPartnerCard, shared with the homepage section)
-// links to its own page — only /collaborations/trlabs exists so far; a generic
-// [slug] template comes with the second partner.
+// links to its own hand-built page (/collaborations/trlabs, /collaborations/
+// rekaware) — a partner without one must stay hidden, or its card 404s.
 usePublicSeo({
   title: 'Studio Collaborations | Axel Nova Ventures',
   description: 'Axel Nova Ventures works with trusted studios in Malaysia to co-build, subcontract and refer projects. Meet our partners, or apply to collaborate.',

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { formatMyr } from '~/utils/money'
-import type { EstimateResult, ScopeField } from '~/composables/usePricingEngine'
+import type { EstimateResult, ScopeField } from '~/utils/pricing'
 import type { QuoteScopeState, ScopeValue } from '~/composables/quoteScope'
 import { seedScopeDefaults } from '~/composables/quoteScope'
 

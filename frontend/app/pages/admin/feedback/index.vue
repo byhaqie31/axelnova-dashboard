@@ -162,7 +162,10 @@ function fmtDate(iso: string | null) {
     <!-- Filter row (§12.11 — no secondary filters, so no funnel) -->
     <div class="flex flex-wrap items-center gap-3 mb-6">
       <AdminExpandingSearch v-model="filters.search" placeholder="Search by reference, name or email…" />
-      <AdminStatusFilter v-model="filters.status" :options="statusOptions" :total="meta?.total ?? null" class="ml-auto" />
+      <AdminStatusFilter v-model="filters.status" :options="statusOptions" :total="meta?.total ?? null" class="ml-auto max-md:hidden" />
+      <AdminFilterSheet :active-count="filters.status ? 1 : 0" :total="meta?.total ?? null" @clear="filters.status = ''">
+        <AdminFilterPills v-model="filters.status" label="Status" :options="statusOptions" />
+      </AdminFilterSheet>
     </div>
 
     <p v-if="error" class="mb-6 text-[13px]" style="color: var(--color-danger);">{{ error }}</p>
